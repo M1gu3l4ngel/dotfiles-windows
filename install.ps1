@@ -7,8 +7,8 @@
   Idempotent: a link that is already right is skipped, and a real file in the way is moved to
   <file>.pre-dotfiles.bak first (with a timestamp if that backup already exists, so no version is
   lost). It also creates ~/.claude/settings.json from 50-claude/settings.template.json, or adds the
-  template's missing hooks and deny/ask rules to an existing one, and turns on githooks/post-merge
-  so each git pull runs this script again.
+  template's missing hooks and deny/ask rules and its attribution to an existing one, and turns on
+  githooks/post-merge so each git pull runs this script again.
 
   Creating symlinks needs Developer Mode (Settings -> System -> For developers) or an elevated
   shell; the script checks that before touching anything.

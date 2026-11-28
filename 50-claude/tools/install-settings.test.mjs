@@ -8,7 +8,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { addMissingHooks, addMissingPermissions, installSettings } from "./install-settings.mjs";
+import {
+	addMissingHooks,
+	addMissingPermissions,
+	applyAttribution,
+	installSettings,
+} from "./install-settings.mjs";
 
 const dir = mkdtempSync(path.join(tmpdir(), "install-settings-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -60,6 +65,15 @@ test("rules are added, never removed", () => {
 		"Read(**/.ssh/**)",
 		"Read(**/.gnupg/**)",
 	]);
+});
+
+test("attribution is set to the template's, also over the machine's own", () => {
+	const withAttribution = { attribution: { commit: "", pr: "" } };
+	const settings = { attribution: { commit: "Co-Authored-By: someone" } };
+	assert.deepEqual(applyAttribution(settings, withAttribution), ["attribution"]);
+	assert.deepEqual(settings.attribution, { commit: "", pr: "" });
+	assert.deepEqual(applyAttribution(settings, withAttribution), []);
+	assert.deepEqual(applyAttribution({}, template), []);
 });
 
 test("runs from the command line also through a link, as ~/.claude/tools is", () => {

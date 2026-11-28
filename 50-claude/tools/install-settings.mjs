@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
-// Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json.
+// Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: the hooks
+// and deny/ask rules it lacks, and the template's attribution.
 //
 // Claude Code only runs a hook registered in that file, and it is local (it holds the user's home
 // and whatever Claude Code writes on each machine), so it is merged, never linked. One script for
@@ -88,6 +89,21 @@ export function addMissingPermissions(settings, template) {
 	return added;
 }
 
+/**
+ * Sets the template's `attribution` when the machine's differs. Unlike the hooks and rules, it is
+ * overwritten: commits and PRs carry no attribution lines, and Claude Code adds them by default.
+ *
+ * @param {any} settings Changed in place.
+ * @param {any} template
+ * @returns {string[]}
+ */
+export function applyAttribution(settings, template) {
+	if (template.attribution === undefined) return [];
+	if (JSON.stringify(settings.attribution) === JSON.stringify(template.attribution)) return [];
+	settings.attribution = template.attribution;
+	return ["attribution"];
+}
+
 /** A sortable local timestamp for the backup name, like 20261125121954. */
 function timestamp() {
 	const d = new Date();
@@ -114,10 +130,12 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 	const template = JSON.parse(templateText);
 	const hooks = addMissingHooks(settings, template);
 	const rules = addMissingPermissions(settings, template);
+	const attribution = applyAttribution(settings, template);
+	const changes = hooks.length + rules.length + attribution.length;
 
 	if (check) {
 		return {
-			ok: hooks.length + rules.length === 0,
+			ok: changes === 0,
 			lines: [
 				hooks.length === 0
 					? "ok          Claude Code hooks registered"
@@ -125,11 +143,14 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 				rules.length === 0
 					? "ok          template deny/ask rules"
 					: `MISSING     template rules: ${rules.join(", ")}`,
+				attribution.length === 0
+					? "ok          no attribution lines in commits and PRs"
+					: "MISSING     attribution differs from the template",
 			],
 		};
 	}
-	if (hooks.length + rules.length === 0) {
-		return { ok: true, lines: ["Already has the template's hooks and rules - skip"] };
+	if (changes === 0) {
+		return { ok: true, lines: ["Already has the template's hooks, rules and attribution - skip"] };
 	}
 
 	const backup = `${settingsPath}${BACKUP_SUFFIX}.${timestamp()}`;
@@ -141,6 +162,7 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 		lines: [
 			...(hooks.length > 0 ? [`Hooks registered: ${hooks.join(", ")}`] : []),
 			...(rules.length > 0 ? [`Rules added: ${rules.join(", ")}`] : []),
+			...(attribution.length > 0 ? ["Attribution set: no lines in commits and PRs"] : []),
 			`Backup of the previous file: ${backup}`,
 		],
 	};

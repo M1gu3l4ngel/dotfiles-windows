@@ -76,6 +76,10 @@
     "type": "command",
     "command": "node \"REEMPLAZA_RUTA_HOME/.claude/statusline.mjs\""
   },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
   "theme": "dark",
   "tui": "fullscreen",
   "autoUpdatesChannel": "stable",
