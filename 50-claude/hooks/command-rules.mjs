@@ -31,7 +31,7 @@ const TEMP_DIRS = String.raw`scratchpad|[\\/]dev[\\/]scratch[\\/]|node_modules|[
 const TEMP_TARGET = new RegExp(`${TEMP_ENV}|${TEMP_DIRS}`, "i");
 
 // The rest of one command: up to `;`, `|` or a bare `&`, across the `&` of a redirection (`2>&1`).
-const IN_STEP = String.raw`(?:[^;&|]|(?<=[<>])&)*`;
+const IN_STEP = "(?:[^;&|]|(?<=[<>])&)*";
 // `git` and its global options before the subcommand (`-C ../other`, `--no-pager`, `-c k=v`): a
 // rule that left one out was skipped by it. `GIT_DIR_OPTION` reads the folder of its `-C`.
 const GIT_GLOBAL_OPTION = String.raw`(?:(?:-[cC]|--git-dir|--work-tree|--namespace|--config-env)\s+\S+|-[\w-]+(?:=\S+)?)`;
