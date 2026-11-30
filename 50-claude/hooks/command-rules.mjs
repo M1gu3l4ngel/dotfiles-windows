@@ -30,19 +30,16 @@ const TEMP_ENV = String.raw`\$\{?(env:)?(TEMP|TMP|TMPDIR)\b|(^|[\s"'\\/])(tmp|te
 const TEMP_DIRS = String.raw`scratchpad|[\\/]dev[\\/]scratch[\\/]|node_modules|[\\/]\.next\b|[\\/]coverage\b`;
 const TEMP_TARGET = new RegExp(`${TEMP_ENV}|${TEMP_DIRS}`, "i");
 
-// One global option of git, before the subcommand: those that take the next word (`-C ../other`,
-// `-c key=value`, `--git-dir path`) and any other flag (`--no-pager`, `-P`, `--git-dir=path`).
+// The rest of one command: up to `;`, `|` or a bare `&`, across the `&` of a redirection (`2>&1`).
+const IN_STEP = String.raw`(?:[^;&|]|(?<=[<>])&)*`;
+// `git` and its global options before the subcommand (`-C ../other`, `--no-pager`, `-c k=v`): a
+// rule that left one out was skipped by it. `GIT_DIR_OPTION` reads the folder of its `-C`.
 const GIT_GLOBAL_OPTION = String.raw`(?:(?:-[cC]|--git-dir|--work-tree|--namespace|--config-env)\s+\S+|-[\w-]+(?:=\S+)?)`;
-// `git` and its global options (`git -C ../other push`, `git --no-pager push`): every git rule
-// starts here, and one that left an option out was skipped by it.
 const GIT = String.raw`\bgit\s+(?:${GIT_GLOBAL_OPTION}\s+)*`;
 const GIT_PUSH = String.raw`${GIT}push\b`;
-/** Every `git push` of a command, with its arguments up to the next `;`, `&` or `|`. */
-export const GIT_PUSH_ARGS = new RegExp(`${GIT_PUSH}([^;&|]*)`, "g");
-// The folder of a `git -C <dir>`, wherever it comes among the global options.
-const GIT_DIR_OPTION = new RegExp(
-	String.raw`\bgit\s+(?:(?!-C\s)${GIT_GLOBAL_OPTION}\s+)*-C\s+("[^"]+"|'[^']+'|\S+)`,
-);
+/** Every `git push` of a command, with its arguments up to the end of that command. */
+export const GIT_PUSH_ARGS = new RegExp(`${GIT_PUSH}(${IN_STEP})`, "g");
+const GIT_DIR_OPTION = new RegExp(String.raw`\bgit\s+(?:(?!-C\s)${GIT_GLOBAL_OPTION}\s+)*-C\s+("[^"]+"|'[^']+'|\S+)`);
 
 // The branch Claude pushes to on its own: every 15 to 20 commits, then it follows CI to green and
 // the user promotes `main` by hand.
@@ -57,15 +54,15 @@ const PLAIN_PUSH_OPTION = /^(?:-u|--set-upstream|-q|--quiet|-v|--verbose)$/;
 // branch protection: they pass, so a team of agents can branch, integrate and catch up. Denied is
 // only what discards uncommitted work or deleted commits for good, which no command undoes.
 const DISCARDING_WRITES = [
-	String.raw`reset\b[^;&|]*\s--(?:hard|merge|keep)\b`, // overwrites the working tree
-	String.raw`checkout\b[^;&|]*\s(?:--(?:\s|$)|\.(?:\s|$)|-f\b|--force\b)`, // overwrites files with the index
-	String.raw`switch\b[^;&|]*\s(?:-f\b|--force\b|--discard-changes\b)`,
-	String.raw`restore\b(?![^;&|]*\s(?:-S|--staged)\b(?![^;&|]*\s(?:-W|--worktree)\b))`, // --staged alone only unstages
-	String.raw`clean\b[^;&|]*\s-[a-zA-Z]*f`, // deletes untracked files
+	String.raw`reset\b${IN_STEP}\s--(?:hard|merge|keep)\b`, // overwrites the working tree
+	String.raw`checkout\b${IN_STEP}\s(?:--(?:\s|$)|\.(?:\s|$)|-f\b|--force\b)`, // overwrites files with the index
+	String.raw`switch\b${IN_STEP}\s(?:-f\b|--force\b|--discard-changes\b)`,
+	String.raw`restore\b(?!${IN_STEP}\s(?:-S|--staged)\b(?!${IN_STEP}\s(?:-W|--worktree)\b))`, // --staged alone only unstages
+	String.raw`clean\b${IN_STEP}\s-[a-zA-Z]*f`, // deletes untracked files
 	String.raw`stash\s+(?:drop|clear)\b`, // a dropped stash is unreachable
-	String.raw`branch\b[^;&|]*\s(?:-D\b|--delete\s+--force\b|--force\s+--delete\b)`, // deletes unmerged commits
-	String.raw`rebase\b[^;&|]*\s(?:-i\b|--interactive\b)`, // needs an editor nobody can drive here
-	String.raw`pull\b[^;&|]*\s(?:-f\b|--force\b)`, // may overwrite local branches with the remote's
+	String.raw`branch\b${IN_STEP}\s(?:-D\b|--delete\s+--force\b|--force\s+--delete\b)`, // deletes unmerged commits
+	String.raw`rebase\b${IN_STEP}\s(?:-i\b|--interactive\b)`, // needs an editor nobody can drive here
+	String.raw`pull\b${IN_STEP}\s(?:-f\b|--force\b)`, // may overwrite local branches with the remote's
 ];
 const GIT_DISCARDING_WRITE = new RegExp(`${GIT}(?:${DISCARDING_WRITES.join("|")})`);
 // Applying a mailed or pasted patch changes the tree with code nobody reviewed here.
@@ -76,10 +73,10 @@ const GIT_PATCH = new RegExp(String.raw`${GIT}(?:apply|am)\b`);
 // verifying tags start with an option other than -a/-m, so they are not a creation.
 const GIT_TAG = String.raw`${GIT}tag\b`;
 const GIT_TAG_FORBIDDEN = new RegExp(
-	String.raw`${GIT_TAG}[^;&|]*\s(?:-d|--delete|-f|--force|--no-sign)\b`,
+	String.raw`${GIT_TAG}${IN_STEP}\s(?:-d|--delete|-f|--force|--no-sign)\b`,
 );
 const GIT_UNSIGNED_TAG = new RegExp(
-	String.raw`${GIT_TAG}(?![^;&|]*\s(?:-s|--sign)\b)\s+(?:-a\b|--annotate\b|-m\b|[^-\s;&|])`,
+	String.raw`${GIT_TAG}(?!${IN_STEP}\s(?:-s|--sign)\b)\s+(?:-a\b|--annotate\b|-m\b|[^-\s;&|])`,
 );
 
 // Unstaging paths (`git reset [HEAD] -- <paths>`) only touches the index: it passes. Any other
@@ -87,8 +84,8 @@ const GIT_UNSIGNED_TAG = new RegExp(
 // as strings: a rule's pattern must not be global, because `.test()` on a global regex keeps
 // `lastIndex` between calls; `replaceAll` builds its own global copy.
 const GIT_RESET = String.raw`${GIT}reset\b`;
-const GIT_UNSTAGE = String.raw`${GIT_RESET}(?:\s+(?:-q|--quiet))*(?:\s+HEAD)?\s+--\s[^;&|]*`;
-const GIT_SOFT_RESET = String.raw`${GIT_RESET}(?![^;&|]*\s--(?:hard|merge|keep)\b)[^;&|]*`;
+const GIT_UNSTAGE = String.raw`${GIT_RESET}(?:\s+(?:-q|--quiet))*(?:\s+HEAD)?\s+--\s${IN_STEP}`;
+const GIT_SOFT_RESET = String.raw`${GIT_RESET}(?!${IN_STEP}\s--(?:hard|merge|keep)\b)${IN_STEP}`;
 
 /**
  * Masks quoted text with `_`, keeping the length: a `git commit` inside a search pattern or a
@@ -198,25 +195,25 @@ export function isMainPromotion(command) {
 export function buildCommandRules({ isMainProtected }) {
 	return [
 		{
-			pattern: /\bgit\b[^;&|]*(--no-gpg-sign|commit\.gpgsign=false)/,
+			pattern: new RegExp(String.raw`\bgit\b${IN_STEP}(--no-gpg-sign|commit\.gpgsign=false)`),
 			decision: "deny",
 			reason:
 				"unsigned commit: commits are always signed; if the key expired, ask the user to unlock it.",
 		},
 		{
-			pattern: new RegExp(String.raw`${GIT}add\b[^;&|]*\s(-A|--all|\.)(?=\s|$|[;&|])`),
+			pattern: new RegExp(String.raw`${GIT}add\b${IN_STEP}\s(-A|--all|\.)(?=\s|$|[;&|])`),
 			decision: "deny",
 			reason: "git add -A or `.`: add only the change's files, by path.",
 		},
 		{
-			pattern: new RegExp(String.raw`${GIT_PUSH}[^;&|]*(\s-f\b|--force|\s\+)`),
+			pattern: new RegExp(String.raw`${GIT_PUSH}${IN_STEP}(\s-f\b|--force|\s\+)`),
 			decision: "deny",
 			reason: "forced push: never, in any repo.",
 		},
 		{
 			// The promotion passes: the user's approval is checked on the server (`Release gate` reads
 			// the approved promotion issue), which holds even when nobody is at this terminal.
-			pattern: new RegExp(String.raw`${GIT_PUSH}[^;&|]*\b(main|master)\b`),
+			pattern: new RegExp(String.raw`${GIT_PUSH}${IN_STEP}\b(main|master)\b`),
 			applies: (command, dir) => isMainProtected(dir) && !isMainPromotion(command),
 			decision: "deny",
 			reason:
@@ -268,7 +265,7 @@ export function buildCommandRules({ isMainProtected }) {
 			reason: "reset moving HEAD or the index: only if the user asked; `git reset -- <paths>` passes.",
 		},
 		{
-			pattern: new RegExp(String.raw`${GIT}(?:rm|mv)\b[^;&|]*\s(?:-[a-zA-Z]*[rRf][a-zA-Z]*|--force)\b`),
+			pattern: new RegExp(String.raw`${GIT}(?:rm|mv)\b${IN_STEP}\s(?:-[a-zA-Z]*[rRf][a-zA-Z]*|--force)\b`),
 			decision: "ask",
 			reason: "git rm or mv recursive or forced: -r takes whole folders, -f drops uncommitted edits.",
 		},

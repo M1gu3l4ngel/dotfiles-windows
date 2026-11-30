@@ -6,7 +6,14 @@ import { test } from "node:test";
 import { findRule } from "./block-forbidden-commands.mjs";
 import os from "node:os";
 import path from "node:path";
-import { buildCommandRules, findCommandRule, isMainPromotion, listCommandSteps, toNativePath } from "./command-rules.mjs";
+import {
+	buildCommandRules,
+	findCommandRule,
+	GIT_PUSH_ARGS,
+	isMainPromotion,
+	listCommandSteps,
+	toNativePath,
+} from "./command-rules.mjs";
 
 /** @param {string} command */
 const decide = (command) => findRule(command, process.cwd())?.decision ?? "allow";
@@ -19,6 +26,20 @@ test("a git global option before the subcommand does not hide it", () => {
 	assert.equal(
 		listCommandSteps("git --no-pager -C ../other push", "/work")[0]?.dir,
 		path.resolve("/work", "../other"),
+	);
+});
+
+test("a redirection's & does not end the command before the rest of its words", () => {
+	const protectedMain = buildCommandRules({ isMainProtected: () => true });
+	assert.equal(findCommandRule(protectedMain, "git push 2>&1 origin main", process.cwd())?.decision, "deny");
+	assert.equal(decide("git push 2>&1 --force origin staging"), "deny");
+	assert.equal(decide("git reset 2>&1 --hard HEAD~1"), "deny");
+	assert.equal(decide("git tag 2>&1 -d v0.1.3"), "deny");
+	assert.equal(decide("git status 2>&1 && git reset --hard"), "deny");
+	assert.equal(decide("git status 2>&1 | tail -5"), "allow");
+	assert.deepEqual(
+		[..."git push 2>&1 origin staging".matchAll(GIT_PUSH_ARGS)].map((match) => match[1]),
+		[" 2>&1 origin staging"],
 	);
 });
 
