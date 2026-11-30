@@ -11,6 +11,17 @@ import { buildCommandRules, findCommandRule, isMainPromotion, listCommandSteps, 
 /** @param {string} command */
 const decide = (command) => findRule(command, process.cwd())?.decision ?? "allow";
 
+test("a git global option before the subcommand does not hide it", () => {
+	assert.equal(decide("git --no-pager push --force origin staging"), "deny");
+	assert.equal(decide("git -P reset --hard HEAD~1"), "deny");
+	assert.equal(decide("git --git-dir=.git tag -d v0.1.3"), "deny");
+	assert.equal(decide("git --no-pager -C ../other-repo tag -s v1 -m v1"), "allow");
+	assert.equal(
+		listCommandSteps("git --no-pager -C ../other push", "/work")[0]?.dir,
+		path.resolve("/work", "../other"),
+	);
+});
+
 test("creating a signed tag passes, in any folder", () => {
 	assert.equal(decide('git tag -s v0.1.3 -m "0.1.3"'), "allow");
 	assert.equal(decide("git -C ../other-repo tag --sign v1 -m v1"), "allow");

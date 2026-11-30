@@ -30,11 +30,19 @@ const TEMP_ENV = String.raw`\$\{?(env:)?(TEMP|TMP|TMPDIR)\b|(^|[\s"'\\/])(tmp|te
 const TEMP_DIRS = String.raw`scratchpad|[\\/]dev[\\/]scratch[\\/]|node_modules|[\\/]\.next\b|[\\/]coverage\b`;
 const TEMP_TARGET = new RegExp(`${TEMP_ENV}|${TEMP_DIRS}`, "i");
 
-// `git` and its global options (`git -C ../other push`): every git rule starts here, and one that
-// left the options out was skipped by `git -C`.
-const GIT = String.raw`\bgit\s+(?:-[cC]\s+\S+\s+)*`;
+// One global option of git, before the subcommand: those that take the next word (`-C ../other`,
+// `-c key=value`, `--git-dir path`) and any other flag (`--no-pager`, `-P`, `--git-dir=path`).
+const GIT_GLOBAL_OPTION = String.raw`(?:(?:-[cC]|--git-dir|--work-tree|--namespace|--config-env)\s+\S+|-[\w-]+(?:=\S+)?)`;
+// `git` and its global options (`git -C ../other push`, `git --no-pager push`): every git rule
+// starts here, and one that left an option out was skipped by it.
+const GIT = String.raw`\bgit\s+(?:${GIT_GLOBAL_OPTION}\s+)*`;
 const GIT_PUSH = String.raw`${GIT}push\b`;
-const GIT_PUSH_ARGS = new RegExp(`${GIT_PUSH}([^;&|]*)`, "g");
+/** Every `git push` of a command, with its arguments up to the next `;`, `&` or `|`. */
+export const GIT_PUSH_ARGS = new RegExp(`${GIT_PUSH}([^;&|]*)`, "g");
+// The folder of a `git -C <dir>`, wherever it comes among the global options.
+const GIT_DIR_OPTION = new RegExp(
+	String.raw`\bgit\s+(?:(?!-C\s)${GIT_GLOBAL_OPTION}\s+)*-C\s+("[^"]+"|'[^']+'|\S+)`,
+);
 
 // The branch Claude pushes to on its own: every 15 to 20 commits, then it follows CI to green and
 // the user promotes `main` by hand.
@@ -114,7 +122,7 @@ export function listCommandSteps(command, cwd) {
 		const separator = separators.exec(masked);
 		const text = command.slice(start, separator ? separator.index : masked.length).trim();
 		const cd = /^(?:cd|Set-Location)\s+("[^"]+"|'[^']+'|\S+)$/i.exec(text)?.[1];
-		const gitDir = /\bgit\s+-C\s+("[^"]+"|'[^']+'|\S+)/.exec(text)?.[1];
+		const gitDir = GIT_DIR_OPTION.exec(text)?.[1];
 		if (cd) dir = toDir(dir, cd);
 		else if (text) steps.push({ command: text, dir: gitDir ? toDir(dir, gitDir) : dir });
 		if (!separator) return steps;
