@@ -85,8 +85,8 @@ const GIT_RESET = String.raw`${GIT}reset\b`;
 const GIT_UNSTAGE = String.raw`${GIT_RESET}(?:\s+(?:-q|--quiet))*(?:\s+HEAD)?\s+--\s${IN_STEP}`;
 const GIT_SOFT_RESET = String.raw`${GIT_RESET}(?!${IN_STEP}\s--(?:hard|merge|keep)\b)${IN_STEP}`;
 
-/** Masks quoted text with `_`, keeping the length: a quoted `git commit` is not a command. @param {string} command */
-export function stripQuotedText(command) {
+/** Masks quoted text with `_`, keeping the length: a quoted `git commit` is not a command. */
+export function stripQuotedText(/** @type {string} */ command) {
 	return command.replaceAll(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (m) => `${m[0]}${"_".repeat(m.length - 2)}${m.at(-1)}`);
 }
 
