@@ -187,9 +187,13 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 	$consumersFile = Join-Path $PSScriptRoot 'consumers.local'
 	$sharedChanged = @(git -C $repo diff --name-only origin/main -- '50-claude/hooks/*.mjs' '50-claude/tools/*.mjs' 2>$null |
 			Where-Object { $_ -notlike '*.test.mjs' })
+	$diffFailed = $LASTEXITCODE -ne 0
 	if (-not (Test-Path $consumersFile)) {
 		Skip 'Consumer lint: no tools/consumers.local, the repos that copy the shared files are not linted'
 	}
+	# Without origin/main (a clone never fetched) nothing is known to have changed: saying so beats a
+	# pass that compared nothing.
+	elseif ($diffFailed) { Fail 'Consumer lint: cannot diff against origin/main (run git fetch origin)' }
 	elseif ($sharedChanged.Count -eq 0) { Pass 'Consumer lint: no shared hook or tool changed' }
 	else {
 		foreach ($line in Get-Content $consumersFile) {

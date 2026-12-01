@@ -26,7 +26,10 @@ root, in PowerShell 7 as a normal user. They are the same ones CI runs:
 Other repos keep identical copies of the shared hooks and tools (`50-claude/hooks/`,
 `50-claude/tools/`). If yours lists them in `tools/consumers.local` (one `name=path` line per
 repo, ignored by git), a changed shared file is also linted with that repo's rules; the copy in
-that repo goes in the same turn as the change here.
+that repo goes in the same turn as the change here. The path is a worktree of whoever runs the
+check, never the repo's main checkout: the typed lint takes about a minute, which does not run
+there, and the main checkout lags behind the lint config being worked on. When the check moves to
+another worktree, the line changes with it.
 
 To see what the installer would change on your PC without changing anything:
 
