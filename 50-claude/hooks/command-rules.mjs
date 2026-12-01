@@ -1,12 +1,10 @@
 // @ts-check
 // Universal command rules, shared by the global hook (dotfiles) and each project's hook.
-//
 // Single source: this file lives in `dotfiles/50-claude/hooks/`, and each project keeps an
 // identical copy in `.claude/hooks/`, because its hook travels to extracted projects where the
 // dotfiles do not exist. Edit it here and copy it as is; each project's `dotfiles-copies` check
 // fails if the two copies differ. What belongs to one project (its package manager, its ports,
 // its `main`) goes in that project's hook, never here.
-//
 // This is a hook and not `permissions.deny` because a permission pattern matches by prefix: it
 // misses a `git commit` after `cd x &&`, one inside PowerShell, or a `/MIR` in the middle of a
 // `robocopy`. `ask` does not block: it hands the decision to the user.
@@ -87,12 +85,7 @@ const GIT_RESET = String.raw`${GIT}reset\b`;
 const GIT_UNSTAGE = String.raw`${GIT_RESET}(?:\s+(?:-q|--quiet))*(?:\s+HEAD)?\s+--\s${IN_STEP}`;
 const GIT_SOFT_RESET = String.raw`${GIT_RESET}(?!${IN_STEP}\s--(?:hard|merge|keep)\b)${IN_STEP}`;
 
-/**
- * Masks quoted text with `_`, keeping the length: a `git commit` inside a search pattern or a
- * message is not a command.
- *
- * @param {string} command
- */
+/** Masks quoted text with `_`, keeping the length: a quoted `git commit` is not a command. @param {string} command */
 export function stripQuotedText(command) {
 	return command.replaceAll(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (m) => `${m[0]}${"_".repeat(m.length - 2)}${m.at(-1)}`);
 }
@@ -100,12 +93,8 @@ export function stripQuotedText(command) {
 /**
  * The steps of a command, each with the folder it runs in: it splits on `&&`, `||`, `;` and line
  * breaks, carries each `cd` or `Set-Location` to the steps after it, and applies a `git -C` to its
- * own step. Judged as one string, a command that pushed two repos took the first `cd` for both, and
- * the second repo's push got the first repo's rules.
- *
- * @param {string} command
- * @param {string} cwd
- * @returns {{ command: string, dir: string }[]}
+ * own step. Judged as one string, a command that pushed two repos took the first `cd` for both.
+ * @param {string} command @param {string} cwd @returns {{ command: string, dir: string }[]}
  */
 export function listCommandSteps(command, cwd) {
 	const toDir = (/** @type {string} */ from, /** @type {string} */ raw) =>
@@ -131,9 +120,7 @@ export function listCommandSteps(command, cwd) {
  * A folder as the shell wrote it, as the system reads it: `~` is the home folder, and on Windows
  * Git Bash's `/d/Dev` is `D:/Dev`. Read as is, `path.resolve` turned `/d/Dev` into `D:\d\Dev`, a
  * folder that does not exist, so a repo's exceptions (its main-only push) were never found.
- *
- * @param {string} dir
- * @param {NodeJS.Platform} [platform]
+ * @param {string} dir @param {NodeJS.Platform} [platform]
  */
 export function toNativePath(dir, platform = process.platform) {
 	if (dir === "~" || dir.startsWith("~/")) return path.join(os.homedir(), dir.slice(1));
@@ -147,11 +134,7 @@ export function toNativePath(dir, platform = process.platform) {
 const ATTACHED_REDIRECTION = /^(?:\d*|&)>>?\S+$|^<\S+$/;
 const BARE_REDIRECTION = /^(?:\d*|&)>>?$|^<$/;
 
-/**
- * The words of a command without its redirections.
- *
- * @param {string[]} words
- */
+/** The words of a command without its redirections. @param {string[]} words */
 function dropRedirections(words) {
 	const kept = [];
 	for (let index = 0; index < words.length; index++) {
@@ -167,9 +150,7 @@ function dropRedirections(words) {
  * destination is `branch` and whose source is not empty (`:branch` deletes it), with no option that
  * widens the push. A bare `git push` does not count: where it goes depends on the current branch.
  * Its output redirections are not refspecs: read as one, `2>&1` made a plain push ask.
- *
- * @param {string} command
- * @param {string} branch
+ * @param {string} command @param {string} branch
  */
 export function isPlainPushTo(command, branch) {
 	const pushes = [...stripQuotedText(command).matchAll(GIT_PUSH_ARGS)];
@@ -196,7 +177,6 @@ const MAIN_PROMOTION_REFSPEC = `origin/${RELEASE_BRANCH}:main`;
  * moves `main` to the commit `staging` already has on the remote, so what reaches production is
  * what passed CI, and without `--force` git refuses it unless it is a fast-forward. Any option,
  * another refspec or a second push makes it something else.
- *
  * @param {string} command
  */
 export function isMainPromotion(command) {
@@ -209,7 +189,6 @@ export function isMainPromotion(command) {
 /**
  * The universal rules. The caller decides in which repos `main` is protected, because that
  * depends on its branch flow.
- *
  * @param {{ isMainProtected: (dir: string) => boolean }} options
  * @returns {CommandRule[]}
  */
