@@ -8,7 +8,8 @@
   that the two app lists do not overlap, scans tracked files for user paths and company data,
   requires LF line endings, checks the English-only docs (50-claude/tools/check-docs.mjs), enforces the
   Claude Code layer's line budget, runs the panel, hook and shared tool tests and the task format
-  check, fails on a Spanish code comment (50-claude/tools/check-comments.mjs, which prints its
+  check, lints changed shared files with the rules of the repos that copy them
+  (tools/consumers.local), fails on a Spanish code comment (50-claude/tools/check-comments.mjs, which prints its
   exemptions), and scans the history with gitleaks when it is installed.
 
   Exits with a non-zero code if any check fails.
@@ -176,6 +177,33 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 	else {
 		Fail 'Shared tools: failed tests'
 		$toolOut | Select-String 'not ok' | ForEach-Object { Write-Host "       $_" }
+	}
+	# Other repos keep byte-for-byte copies of the shared hooks and tools, and lint them with rules
+	# this repo does not have: a finding there can only be fixed here, and it showed up in their CI
+	# after this repo's commit had landed. Each line of tools/consumers.local (git ignores it, like
+	# the hygiene patterns: it names private repos) is 'name=path' of one such repo, which provides
+	# 'pnpm lint:dotfiles-sources' to lint the linked sources with its rules. A typed lint takes
+	# about a minute, so it runs only when a shared file differs from origin/main.
+	$consumersFile = Join-Path $PSScriptRoot 'consumers.local'
+	$sharedChanged = @(git -C $repo diff --name-only origin/main -- '50-claude/hooks/*.mjs' '50-claude/tools/*.mjs' 2>$null |
+			Where-Object { $_ -notlike '*.test.mjs' })
+	if (-not (Test-Path $consumersFile)) {
+		Skip 'Consumer lint: no tools/consumers.local, the repos that copy the shared files are not linted'
+	}
+	elseif ($sharedChanged.Count -eq 0) { Pass 'Consumer lint: no shared hook or tool changed' }
+	else {
+		foreach ($line in Get-Content $consumersFile) {
+			$t = $line.Trim()
+			if (-not $t -or $t.StartsWith('#')) { continue }
+			$kv = $t -split '=', 2
+			if ($kv.Count -ne 2 -or -not (Test-Path $kv[1].Trim())) { Fail "Consumer lint: bad line in tools/consumers.local: $t"; continue }
+			$consumerOut = pnpm --dir $kv[1].Trim() --silent lint:dotfiles-sources 2>&1
+			if ($LASTEXITCODE -eq 0) { Pass "Consumer lint: $($kv[0].Trim()) passes $($sharedChanged.Count) changed shared file(s)" }
+			else {
+				Fail "Consumer lint: $($kv[0].Trim()) rejects the shared files (fix them here, then copy them there):"
+				$consumerOut | ForEach-Object { Write-Host "       $_" }
+			}
+		}
 	}
 	# Comments are English (docs/contributing/comments.md); a session that loads an older
 	# Spanish-only rule would write them in Spanish again. The exemptions print on every run, the
