@@ -122,6 +122,15 @@ Notable changes to the project. The format follows
 - Node comes from fnm instead of nvm-windows: each terminal switches to the
   repo's version on entering it, versions live in `<disk>\Dev\fnm`, and the
   default one stays on the PATH for apps that start without a shell profile.
+- `hooks.local.json` takes an `officeRepos` list: in those repos, when they carry their own
+  `.claude/hooks/block-forbidden-commands.mjs`, the global hook leaves the `ask` of `gh api` to
+  the project's hook, which carries the same rules plus the writes its user approved. Every `deny`
+  stays in both. Before, a write the project allowed was asked again by the global hook.
+
+### Fixed
+
+- A push's output redirection (`2>&1`, `>push.log`) is no longer read as a refspec: a plain push to
+  `staging`, or to `main` in a main-only repo, asked when its output was redirected.
 
 ## [1.0.0] - 2026-11-24
 

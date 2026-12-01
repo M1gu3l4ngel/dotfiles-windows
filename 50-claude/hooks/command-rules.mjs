@@ -142,10 +142,31 @@ export function toNativePath(dir, platform = process.platform) {
 	return dir;
 }
 
+// A redirection of the push's own output (`2>&1`, `>push.log`, `2> err.txt`): it changes where git
+// writes, not what it pushes. A bare operator takes the next word as its file.
+const ATTACHED_REDIRECTION = /^(?:\d*|&)>>?\S+$|^<\S+$/;
+const BARE_REDIRECTION = /^(?:\d*|&)>>?$|^<$/;
+
+/**
+ * The words of a command without its redirections.
+ *
+ * @param {string[]} words
+ */
+function dropRedirections(words) {
+	const kept = [];
+	for (let index = 0; index < words.length; index++) {
+		const word = words[index] ?? "";
+		if (BARE_REDIRECTION.test(word)) index++;
+		else if (!ATTACHED_REDIRECTION.test(word)) kept.push(word);
+	}
+	return kept;
+}
+
 /**
  * Whether every `git push` of the command only updates `branch`: a remote and refspecs whose
  * destination is `branch` and whose source is not empty (`:branch` deletes it), with no option that
  * widens the push. A bare `git push` does not count: where it goes depends on the current branch.
+ * Its output redirections are not refspecs: read as one, `2>&1` made a plain push ask.
  *
  * @param {string} command
  * @param {string} branch
@@ -154,7 +175,7 @@ export function isPlainPushTo(command, branch) {
 	const pushes = [...stripQuotedText(command).matchAll(GIT_PUSH_ARGS)];
 	if (pushes.length === 0) return false;
 	return pushes.every((push) => {
-		const args = (push[1] ?? "").trim().split(/\s+/).filter(Boolean);
+		const args = dropRedirections((push[1] ?? "").trim().split(/\s+/).filter(Boolean));
 		if (args.some((arg) => arg.startsWith("-") && !PLAIN_PUSH_OPTION.test(arg))) return false;
 		const refspecs = args.filter((arg) => !arg.startsWith("-")).slice(1);
 		return (

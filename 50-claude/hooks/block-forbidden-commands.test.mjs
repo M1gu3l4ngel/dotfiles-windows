@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findRule } from "./block-forbidden-commands.mjs";
+import { buildGlobalRules, findRule, isRepoUrlListed } from "./block-forbidden-commands.mjs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -204,6 +204,42 @@ test("a main-only repo pushes to main like staging; a protected main stays denie
 	assert.equal(decideIn("git -C ../brain push origin main --tags"), "ask");
 	assert.equal(decideIn("git push origin main"), "deny");
 	assert.equal(decideIn("git push origin origin/staging:main"), "allow");
+});
+
+// A redirection of the push's output is not a refspec: read as one, `2>&1` made a plain push ask.
+test("a push's output redirection does not make a plain push ask, nor hide a wider one", () => {
+	const brain = path.resolve("..", "brain");
+	const rules = buildCommandRules({ isMainProtected: (dir) => dir !== brain });
+	const decideIn = /** @param {string} command */ (command) => findCommandRule(rules, command, process.cwd())?.decision ?? "allow";
+	assert.equal(decideIn("cd ../brain; git push origin main 2>&1 | tail -3"), "allow");
+	assert.equal(decideIn("cd ../brain; git push origin main 2>&1"), "allow");
+	assert.equal(decideIn("cd ../brain; git push origin main 2> push.log"), "allow");
+	assert.equal(decideIn("git push origin staging >push.log 2>&1"), "allow");
+	assert.equal(decideIn("cd ../brain; git push origin main --tags 2>&1"), "ask");
+	assert.equal(decideIn("git push origin main 2>&1"), "deny");
+	assert.equal(decideIn("git push origin staging 2>&1 feature"), "ask");
+});
+
+test("in an office repo the project's hook decides the ask of gh api, and every deny stays", () => {
+	const write = "pnpm office:gh api -X PATCH repos/example-org/example-app/issues/5 -f state=closed";
+	const office = buildGlobalRules({ isMainOnly: () => false, isOffice: () => true });
+	const elsewhere = buildGlobalRules({ isMainOnly: () => false, isOffice: () => false });
+	const decideWith = /** @param {readonly import("./command-rules.mjs").CommandRule[]} rules @param {string} command */ (rules, command) =>
+		findCommandRule(rules, command, process.cwd())?.decision ?? "allow";
+	assert.equal(decideWith(office, write), "allow");
+	assert.equal(decideWith(elsewhere, write), "ask");
+	assert.equal(decideWith(office, "gh pr merge 5"), "deny");
+	assert.equal(decideWith(office, "gh repo delete example-org/example-app"), "deny");
+	assert.equal(decideWith(office, "git push --force origin staging"), "deny");
+});
+
+test("a repo list matches the remote URL in any case, with or without .git", () => {
+	const repos = ["example-org/example-app"];
+	assert.equal(isRepoUrlListed("git@github.com:Example-Org/example-app.git", repos), true);
+	assert.equal(isRepoUrlListed("https://github.com/example-org/example-app\n", repos), true);
+	assert.equal(isRepoUrlListed("https://github.com/example-org/example-app-fork.git", repos), false);
+	assert.equal(isRepoUrlListed("https://github.com/other/example-app.git", repos), false);
+	assert.equal(isRepoUrlListed("https://github.com/example-org/example-app.git", []), false);
 });
 
 test("each step runs in the folder its cd or git -C leaves it in", () => {
