@@ -15,9 +15,9 @@ const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
 const GIT = String.raw`\bgit\b(?:\s+-{1,2}[\w-]+(?:[= ]\S+)?)*\s+`;
 // Readers and copiers: a secret leaves through its content, whatever prints or moves it.
 const READER = String.raw`\b(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|od|base64|grep|rg|sed|awk|cut|sort|cp|scp|copy|certutil|Get-Content|gc|Select-String|sls|Copy-Item|Format-Hex)\b`;
-// A real `.env` (not an `.example`), after a separator or a path segment; `'\.env'`, a search
-// pattern, does not count.
-const ENV_FILE = String.raw`(?:^|[\s"'=/]|(?<=\w)\\)\.env(?:\.(?!example\b)[\w-]+)*(?=$|[\s"';|&)])`;
+// A real `.env` (not an `.example`), after a separator or a path segment (`dir\.env`, `.\.env`,
+// `..\.env`, `~\.env`); `'\.env'`, a search pattern, does not count.
+const ENV_FILE = String.raw`(?:^|[\s"'=/]|(?<=[\w.~])\\)\.env(?:\.(?!example\b)[\w-]+)*(?=$|[\s"';|&)])`;
 const SECRET_PATH = String.raw`[\\/]\.ssh[\\/]|[\\/]\.gnupg\b|security-keys|[\\/]Llaves\b|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|[\\/]\.railway\b|[\\/]\.supabase\b|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
 // The root of a drive or the home folder, alone or with a trailing slash or `*`.
 const ROOT = String.raw`(?:[a-zA-Z]:|\/(?:mnt\/)?[a-zA-Z]?|~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)[\\/]?\*?(?=$|[\s"'])`;
