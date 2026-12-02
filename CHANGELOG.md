@@ -6,12 +6,18 @@ Notable changes to the project. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The global command hook is now a universal floor, `50-claude/hooks/floor-guard.mjs`: it denies
+  a forced push, `git reset --hard`, deleting a drive or the home folder, formatting a disk, and
+  reading or copying a secret through the shell. It knows no repo and reads no configuration:
+  each repo carries its own policy in its `.claude/`. It replaces `block-forbidden-commands.mjs`,
+  `command-rules.mjs` and `outward-rules.mjs`, and `hooks.local.example.json` goes with them.
+- `settings.template.json` denies reading a real `.env` (an `.example` still reads) and the token
+  files of Railway, Supabase and the GitHub CLI.
+
 ### Added
 
-- `tools/check.ps1` lints a changed shared hook or tool with the rules of each repo that keeps a
-  copy of it, listed in `tools/consumers.local` (ignored by git), through that repo's
-  `pnpm lint:dotfiles-sources`. A rule only that repo had used to show up in its CI after this
-  repo's commit had landed.
 - `check-docs.mjs` checks the README's header (centered logo with a dark version, no `#` title,
   a `---` rule, links in the order of the sections) and its closing (Contributing, Security and
   License last, each linking to its file).

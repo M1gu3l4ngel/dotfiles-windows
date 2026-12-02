@@ -9,19 +9,9 @@
       "label": "Claude hook block-shell-edits"
     },
     {
-      "source": "hooks/block-forbidden-commands.mjs",
-      "target": "hooks/block-forbidden-commands.mjs",
-      "label": "Claude hook block-forbidden-commands"
-    },
-    {
-      "source": "hooks/command-rules.mjs",
-      "target": "hooks/command-rules.mjs",
-      "label": "Claude command rules"
-    },
-    {
-      "source": "hooks/outward-rules.mjs",
-      "target": "hooks/outward-rules.mjs",
-      "label": "Claude outward rules"
+      "source": "hooks/floor-guard.mjs",
+      "target": "hooks/floor-guard.mjs",
+      "label": "Claude hook floor-guard"
     },
     {
       "source": "hooks/follow-ci.mjs",

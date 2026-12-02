@@ -14,13 +14,7 @@ means it runs on Windows and Linux.
 - **`skills/new-repo/`**: global skill (Spanish) that creates a well-built repo or completes an existing one: GitHub description and topics, `main` protection, license, README with a diagram, CHANGELOG, `CLAUDE.md`, formatting, CI and the organization's brain catalog. Its `docs-standard.md` is the documentation standard of every repo (which files each kind of repo carries, their section order and how they are written), with English templates in `templates/`. Company specifics live in each company's brain.
 - **`statusline.mjs`**: the status line (model, context in tokens, folder).
 - **`hooks/block-shell-edits.mjs`**: `PreToolUse` hook that enforces editing with Edit/Write: it blocks `sed -i`, redirections and heredocs, and lets temporary files through. Portable.
-- **`hooks/block-forbidden-commands.mjs`**: `PreToolUse` hook that enforces the `CLAUDE.md` rules about commands. Portable.
-  - It blocks unsigned commits, `git add -A`, forced pushes, pushes to `main`, git that rewrites history or the tree, deleting, moving or creating an unsigned tag (a signed one passes), `prettier --write` with a glob and `robocopy /MIR` without `/XJ`.
-  - It lets `git reset -- <paths>` unstage files, and `git rm` or `git mv` remove or rename tracked files by path.
-  - It asks before any other push, a `git pull --ff-only`, a reset that keeps the files (`--soft`, `--mixed`), a recursive or forced `git rm`/`git mv` and a recursive delete outside a temporary folder.
-  - Its rules come from `command-rules.mjs`.
-- **`hooks/command-rules.mjs`**: single source of the universal command rules. Each project's hook keeps an identical copy, because it travels to extracted projects without these dotfiles; the project's `hook-rules-copy` check fails if the copies differ. Edit it here and copy it whole.
-- **`hooks.local.example.json`** (an example, not linked): the shape of `~/.claude/hooks.local.json`, with two repo lists (`owner/repo`). `mainOnlyRepos` holds the repos whose only branch is `main`, where the hook allows pushing to `main`. `officeRepos` holds the repos whose own `.claude/hooks/block-forbidden-commands.mjs` carries these rules plus the writes their user approved: there the global hook leaves the `ask` of `gh api` to the project's hook, and keeps every `deny`. Without that file no repo has either exception.
+- **`hooks/floor-guard.mjs`**: `PreToolUse` hook with the machine's universal floor: it denies a forced push, `git reset --hard`, deleting a drive or the home folder, formatting a disk, and reading or copying a secret (a key, a token file, a real `.env`) through the shell. It knows no repo and reads no configuration; each repo carries its own policy in its `.claude/`, and since every matching hook runs and the most restrictive wins, a repo can only add to the floor. It asks when it cannot read its input. Portable.
 - **`hooks/follow-ci.mjs`**: `PostToolUse` and `Stop` hook that finishes a push only when its CI is green: after a `git push` of a branch it records the repository and commit, and the turn cannot end while that run is queued, running or red. A tag push, or a commit with no run after five minutes, is not followed. Portable.
 - **`hooks/reply-in-spanish.mjs`**: `PostToolUse` and `Stop` hook that keeps replies in Spanish: after each tool it warns Claude if what it last wrote is in English, and it blocks a turn that ends in English. It ignores code, paths and identifiers. Portable.
 - **`hooks/session-sync.mjs`**: `SessionStart` hook that puts the repo and the company brain next to it (`../brain`) at their remote's commit (a fast-forward of a clean clone; one with local work is only reported), and reports in red the commits due to be pushed and each workflow whose last run failed. Portable.
@@ -41,8 +35,6 @@ means it runs on Windows and Linux.
 - **`~/.claude/settings.json`**: it has paths with your username, `autoMode` (which
   each machine generates and which is only read from the global settings) and
   plugins. It stays local.
-- **`~/.claude/hooks.local.json`**: the hooks' personal settings (it names your
-  repos). It is created by hand from `hooks.local.example.json`.
 - History, sessions, memory (`~/.claude/projects/**`), caches, `file-history`.
 
 ## Setting up a new machine (Windows or Linux)
@@ -79,9 +71,9 @@ layer is the same on every machine:
 4. **After each pull.** A git `post-merge` hook runs the installer again, so a new
    link, hook or rule reaches every machine with the pull.
 5. **Local files.** Create your `~/.claude/entorno.md` with that machine's details
-   (not versioned), copying the sections of `entorno.template.md`, and, if you
-   need it, `~/.claude/hooks.local.json` from `hooks.local.example.json`.
+   (not versioned), copying the sections of `entorno.template.md`.
 
 The secret patterns use `**/` (portable Windows/Linux) and contain no personal
-data. `deny` blocks keys/credentials outright; `.env*` stays in `ask` (it asks
-before reading, so it can guide you without exposing values in the context).
+data. `deny` blocks keys, credentials, token files and real `.env` files outright;
+the `!` exceptions keep `.env.example` and other `*.example` files readable.
+`*.pem` and `*.key` stay in `ask`: some are public certificates.

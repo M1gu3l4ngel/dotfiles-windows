@@ -14,8 +14,6 @@ desktop.ini
 # Sensitive data: never commit it.
 # Personal and company literals for the hygiene check (tools/check.ps1 reads them):
 tools/hygiene-patterns.local
-# The private repos that copy the shared hooks and tools (tools/check.ps1 lints with their rules):
-tools/consumers.local
 .env
 .env.*
 *.key

@@ -17,13 +17,8 @@ const BUDGETS = [
   { file: 'CLAUDE.md', maxLines: 60 },
   { file: 'statusline.mjs', maxLines: 120 },
   { file: 'hooks/block-shell-edits.mjs', maxLines: 160 },
-  { file: 'hooks/block-forbidden-commands.mjs', maxLines: 100 },
-  // The git patterns share one prefix and name their option lists, so each one stays readable;
-  // the push to staging reads its refspecs, since a pattern cannot tell `:staging` from `HEAD:staging`,
-  // and so does the promotion of main, which must be exactly `origin/staging:main` and alone;
-  // git writes are judged by what they discard, one commented line per kind; and a command is split
-  // into steps, each judged in the folder its `cd` leaves it in.
-  { file: 'hooks/command-rules.mjs', maxLines: 340 },
+  // The floor stays small on purpose: a rule that needs a project belongs in that project.
+  { file: 'hooks/floor-guard.mjs', maxLines: 120 },
   { file: 'hooks/reply-in-spanish.mjs', maxLines: 200 },
   // The rule loads in every session, like CLAUDE.md: keep it short. The skill loads only when used.
   { file: 'rules/repo-conventions.md', maxLines: 30 },

@@ -9,11 +9,18 @@
       "Read(**/.credentials.json)",
       "Read(**/security-keys/**)",
       "Read(**/id_rsa)",
-      "Read(**/id_ed25519)"
-    ],
-    "ask": [
+      "Read(**/id_ed25519)",
+      "Read(**/.railway/**)",
+      "Read(**/.supabase/**)",
+      "Read(**/gh/hosts.yml)",
+      "Read(**/GitHub CLI/hosts.yml)",
       "Read(**/.env)",
       "Read(**/.env.*)",
+      "Read(!**/.env.example)",
+      "Read(!**/.env.example/**)",
+      "Read(!**/*.example)"
+    ],
+    "ask": [
       "Read(**/*.pem)",
       "Read(**/*.key)"
     ]
@@ -24,7 +31,7 @@
         "matcher": "Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/block-shell-edits.mjs\"", "timeout": 10 },
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/block-forbidden-commands.mjs\"", "timeout": 10 }
+          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/floor-guard.mjs\"", "timeout": 10 }
         ]
       }
     ],
