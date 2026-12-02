@@ -15,6 +15,9 @@ Notable changes to the project. The format follows
   `command-rules.mjs` and `outward-rules.mjs`, and `hooks.local.example.json` goes with them.
 - `settings.template.json` denies reading a real `.env` (an `.example` still reads) and the token
   files of Railway, Supabase and the GitHub CLI.
+- `check-budget.mjs` caps only what loads into a session's context: `CLAUDE.md`, the rule and the
+  skill. The status line and the hooks lose their line caps, which never saved context and forced
+  code to be squeezed to fit.
 
 ### Added
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Line budget for the global Claude Code layer: keeps CLAUDE.md and the layer's files from
-// growing unchecked. Exits 0 if every file fits and 1 if one exceeds its budget, so it can run in
+// Line budget for what the global Claude Code layer puts into a session's context: CLAUDE.md, the
+// rule and the skill. Exits 0 if every file fits and 1 if one exceeds its budget, so it can run in
 // tools/check.ps1 or a pre-commit hook. Runs the same on Windows and Linux.
 //
 // Usage: node 50-claude/check-budget.mjs
@@ -11,15 +11,11 @@ import { dirname, join } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-// CLAUDE.md is the one that really costs context in every session; the rest are sanity caps so
-// the layer does not bloat.
+// Only files that load into context are capped: they cost tokens and dilute instructions. Hooks
+// and scripts never load, and a cap on them only forced code to be squeezed to fit (Core #540,
+// dropped in Core #549).
 const BUDGETS = [
   { file: 'CLAUDE.md', maxLines: 60 },
-  { file: 'statusline.mjs', maxLines: 120 },
-  { file: 'hooks/block-shell-edits.mjs', maxLines: 160 },
-  // The floor stays small on purpose: a rule that needs a project belongs in that project.
-  { file: 'hooks/floor-guard.mjs', maxLines: 120 },
-  { file: 'hooks/reply-in-spanish.mjs', maxLines: 200 },
   // The rule loads in every session, like CLAUDE.md: keep it short. The skill loads only when used.
   { file: 'rules/repo-conventions.md', maxLines: 30 },
   { file: 'skills/new-repo/SKILL.md', maxLines: 150 },
