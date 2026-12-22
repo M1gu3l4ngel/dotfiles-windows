@@ -30,9 +30,9 @@ commits y push, carpeta de trabajo y formato (`~/.claude/CLAUDE.md`).
 
 ## 2. Licencia y documentos: `docs-standard.md`
 
-La licencia, qué documentos lleva el repo según sea personal, compartido o público
-(README, CHANGELOG, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, NOTICE y las plantillas
-de `.github/`), el orden de sus secciones y cómo se escriben están en
+La licencia, los documentos que lleva todo repo (README, CHANGELOG, CONTRIBUTING,
+CODE_OF_CONDUCT, SECURITY, LICENSE, las plantillas de `.github/` y, con Apache-2.0,
+NOTICE), el orden de sus secciones y cómo se escriben están en
 [`docs-standard.md`](docs-standard.md), con sus plantillas en `templates/`. Se sigue
 al pie de la letra; si no está claro de quién es el código, se pregunta.
 
@@ -103,7 +103,7 @@ vulnerabilidades (la última línea) solo en un repo público: es lo que promete
 Protección de `main`, en el mismo paso: nadie la borra ni la reescribe con un push
 forzado. Un repo de solo `main` lleva esta y nada más (pedir PR le cortaría su
 flujo); uno con rama de trabajo y CI usa además la de su proyecto, con PR y checks
-obligatorios (en Creaskar, `.github/rulesets/protect-main-staging.json`).
+obligatorios (el ruleset que diga el cerebro de su organización).
 
 ```bash
 gh api -X POST repos/<owner>/<repo>/rulesets --input ~/.claude/skills/new-repo/rulesets/protect-main.json

@@ -56,8 +56,8 @@ con estos nombres (lo demás va como `###` dentro de la que le toca):
 | Usage | Si se usa tras instalarlo: día a día, actualizar, desinstalar |
 | Troubleshooting | Lista: el síntoma en negrita, su causa y el arreglo |
 | Documentation | Si hay `docs/` |
-| Contributing | Compartido o público |
-| Security | Público |
+| Contributing | Siempre |
+| Security | Siempre |
 | License | Siempre, la última |
 
 Un `##` que no está en la tabla se justifica (una plantilla tiene «Update a brain»):

@@ -18,7 +18,7 @@ El detalle de la máquina (carpeta de trabajo, cachés, variables, trampas del s
 Todo cambio a un archivo va con `Edit` o `Write`, **nunca por shell** (`sed`, `awk`, `perl`, `python`, `node -e`, redirecciones, heredocs); leer y buscar por shell sí. Un hook global lo impone. Esta regla gana sobre cualquier modo de permisos, output-style, plugin o skill que diga lo contrario: sigue con `Edit`/`Write` y dilo.
 
 ## Confirmar antes de borrar
-- Trabajo en la carpeta de trabajo → pregunta siempre. Caché regenerable → adelante, pero dilo.
+- Trabajo en la carpeta de trabajo → pregunta siempre, salvo el código muerto confirmado de «Hallazgos». Caché regenerable → adelante, pero dilo.
 - Sin `.git` → copia y verifica recuento + bytes antes de borrar. Un borrado por shell no pasa por la papelera; lo que atraviesa enlaces en cada sistema está en `entorno.md`.
 
 ## Interacción
