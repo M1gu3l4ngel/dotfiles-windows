@@ -50,7 +50,7 @@ al pie de la letra; si no está claro de quién es el código, se pregunta.
   estilo global: con CI no se depende de `~`.
 - **`.gitattributes`**: `* text=auto eol=lf` y los binarios marcados.
 - **`.gitignore`**: el del stack, más `.env`, claves y `*.local.*`.
-- **`CLAUDE.md`** (español): qué es, stack, comandos, convenciones y enlace a `docs/`.
+- **`CLAUDE.md`** (español; en un cerebro, inglés): qué es, stack, comandos, convenciones y enlace a `docs/`.
 - **`.vscode/tasks.json`, `extensions.json`**: desde `templates/vscode/`, `tsc --watch` y el
   lint del repo como tareas que se lanzan a mano, los dos al panel de Problemas, para ver los
   errores de todo el proyecto sin abrir cada archivo. `-p` y el script de lint, los del repo. En
