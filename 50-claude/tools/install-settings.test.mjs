@@ -13,6 +13,7 @@ import {
 	addMissingPermissions,
 	applyAttribution,
 	installSettings,
+	syncGuardHooks,
 } from "./install-settings.mjs";
 
 const dir = mkdtempSync(path.join(tmpdir(), "install-settings-"));
@@ -54,6 +55,52 @@ test("hooks are added by event and file, into the group with the same matcher", 
 	assert.equal(settings.hooks.PreToolUse.length, 1);
 	assert.equal(settings.hooks.PreToolUse[0].hooks.length, 2);
 	assert.deepEqual(addMissingHooks(settings, template), []);
+});
+
+test("a registered guard takes the template's onFailure, and its group the matcher unless it holds hooks of its own (Core #1348)", () => {
+	const guardTemplate = {
+		hooks: {
+			PreToolUse: [
+				{
+					matcher: "Bash|PowerShell|mcp__terminal__run_in_terminal",
+					hooks: [
+						{ command: 'node "/h/.claude/hooks/a.mjs"', onFailure: "block" },
+						{ command: 'node "/h/.claude/hooks/c.mjs"', onFailure: "block" },
+					],
+				},
+			],
+		},
+	};
+	const settings = {
+		hooks: {
+			PreToolUse: [
+				{
+					matcher: "Bash|PowerShell",
+					hooks: [{ command: 'node "/h/.claude/hooks/a.mjs"' }, { command: 'node "/h/.claude/hooks/c.mjs"' }],
+				},
+			],
+		},
+	};
+	assert.deepEqual(syncGuardHooks(settings, guardTemplate), [
+		"PreToolUse: a.mjs onFailure block",
+		"PreToolUse: matcher Bash|PowerShell|mcp__terminal__run_in_terminal",
+		"PreToolUse: c.mjs onFailure block",
+	]);
+	assert.equal(settings.hooks.PreToolUse[0].matcher, "Bash|PowerShell|mcp__terminal__run_in_terminal");
+	assert.deepEqual(syncGuardHooks(settings, guardTemplate), []);
+
+	const mixed = {
+		hooks: {
+			PreToolUse: [
+				{
+					matcher: "Bash",
+					hooks: [{ command: 'node "/h/.claude/hooks/a.mjs"' }, { command: 'node "/h/.claude/hooks/mine.mjs"' }],
+				},
+			],
+		},
+	};
+	assert.deepEqual(syncGuardHooks(mixed, guardTemplate), ["PreToolUse: a.mjs onFailure block"]);
+	assert.equal(mixed.hooks.PreToolUse[0].matcher, "Bash");
 });
 
 test("rules are added, never removed", () => {

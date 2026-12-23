@@ -8,6 +8,11 @@ Notable changes to the project. The format follows
 
 ### Changed
 
+- The two command guards stop the call when they fail (Core #1348). `settings.template.json`
+  gives `block-shell-edits.mjs` and `floor-guard.mjs` `"onFailure": "block"` and adds the panel's
+  terminal, `mcp__terminal__run_in_terminal`, to their matcher. Each guard answers `ask` after 8 s
+  of its own, so a slow one asks instead of blocking. `install-settings.mjs` brings both settings
+  to the hooks a machine already registers.
 - `15-git/README.md` chooses the GitHub account by address too, with `credential` sections in
   `~/.gitconfig.local`: the `includeIf` rules only apply inside a repository, so a `git clone`
   made Git Credential Manager ask which account to use.

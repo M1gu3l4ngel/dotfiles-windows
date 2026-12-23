@@ -91,9 +91,20 @@ function formatAnswer({ decision, reason }) {
 	});
 }
 
+/**
+ * How long the hook waits for its input before it answers `ask`. The template gives it
+ * `"onFailure": "block"` with a 10 s timeout, so a hook that only runs slow asks instead of
+ * stopping every call (Core #1348); its test shortens it with `CLAUDE_GUARD_DEADLINE_MS`.
+ */
+export const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) || 8000;
+
 // Run as the hook, not when a test imports it; by real path, since `~/.claude/hooks` links here.
 const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
 if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
+	setTimeout(() => {
+		process.stdout.write(formatAnswer({ decision: "ask", reason: "the floor hook did not finish in time." }));
+		process.exit(0);
+	}, GUARD_DEADLINE_MS).unref();
 	let raw = "";
 	process.stdin.setEncoding("utf8");
 	for await (const chunk of process.stdin) raw += chunk;

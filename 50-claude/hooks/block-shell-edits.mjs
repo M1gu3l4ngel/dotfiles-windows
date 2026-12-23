@@ -59,6 +59,22 @@ function findViolation(command) {
 	return null;
 }
 
+// The template gives this hook `"onFailure": "block"` with a 10 s timeout: one that only runs slow
+// asks instead of stopping every call (Core #1348). Its test shortens the wait.
+const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) || 8000;
+setTimeout(() => {
+	process.stdout.write(
+		JSON.stringify({
+			hookSpecificOutput: {
+				hookEventName: "PreToolUse",
+				permissionDecision: "ask",
+				permissionDecisionReason: "~/.claude/hooks/block-shell-edits.mjs did not finish in time.",
+			},
+		}),
+	);
+	process.exit(0);
+}, GUARD_DEADLINE_MS).unref();
+
 let input = "";
 for await (const chunk of process.stdin) input += chunk;
 

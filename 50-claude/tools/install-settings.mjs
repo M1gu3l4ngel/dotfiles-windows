@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
 // Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: the hooks
-// and deny/ask rules it lacks, and the template's attribution.
+// and deny/ask rules it lacks, the guard hooks' onFailure and matcher, and the template's
+// attribution.
 //
 // Claude Code only runs a hook registered in that file, and it is local (it holds the user's home
 // and whatever Claude Code writes on each machine), so it is merged, never linked. One script for
@@ -67,6 +68,47 @@ export function addMissingHooks(settings, template) {
 }
 
 /**
+ * Gives each template hook the machine already registers the template's `onFailure`, and its group
+ * the template's matcher when every hook in that group is one of the template group's. Unlike
+ * `addMissingHooks`, it overwrites: these say when a guard stops a call and which tools it sees,
+ * and a machine that kept the old values would let a broken guard or the panel's terminal through
+ * (Core #1348). A group with hooks of its own keeps its matcher. Returns what it set.
+ *
+ * @param {any} settings Changed in place.
+ * @param {any} template
+ * @returns {string[]}
+ */
+export function syncGuardHooks(settings, template) {
+	const changed = [];
+	/** @param {any} hook */
+	const toFile = (hook) => /hooks\/([\w-]+\.mjs)/.exec(String(hook.command))?.[1];
+	for (const [event, groups] of Object.entries(template.hooks ?? {})) {
+		for (const group of groups) {
+			const files = new Set((group.hooks ?? []).map(toFile).filter(Boolean));
+			for (const hook of group.hooks ?? []) {
+				const file = toFile(hook);
+				if (!file || hook.onFailure === undefined) continue;
+				for (const g of settings.hooks?.[event] ?? []) {
+					const own = (g.hooks ?? []).find((/** @type {any} */ h) => toFile(h) === file);
+					if (!own) continue;
+					if (own.onFailure !== hook.onFailure) {
+						own.onFailure = hook.onFailure;
+						changed.push(`${event}: ${file} onFailure ${hook.onFailure}`);
+					}
+					if (group.matcher === undefined || g.matcher === group.matcher) continue;
+					const onlyTemplate = (g.hooks ?? []).every((/** @type {any} */ h) => files.has(toFile(h)));
+					if (onlyTemplate) {
+						changed.push(`${event}: matcher ${group.matcher}`);
+						g.matcher = group.matcher;
+					}
+				}
+			}
+		}
+	}
+	return changed;
+}
+
+/**
  * Adds to `settings` the template `deny` and `ask` rules it lacks. It never removes: each
  * machine's own rules stay, and a new safety rule in the template reaches every machine.
  *
@@ -129,9 +171,10 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 	const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
 	const template = JSON.parse(templateText);
 	const hooks = addMissingHooks(settings, template);
+	const guards = syncGuardHooks(settings, template);
 	const rules = addMissingPermissions(settings, template);
 	const attribution = applyAttribution(settings, template);
-	const changes = hooks.length + rules.length + attribution.length;
+	const changes = hooks.length + guards.length + rules.length + attribution.length;
 
 	if (check) {
 		return {
@@ -140,6 +183,9 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 				hooks.length === 0
 					? "ok          Claude Code hooks registered"
 					: `MISSING     unregistered hooks: ${hooks.join(", ")}`,
+				guards.length === 0
+					? "ok          guard hooks stop on failure and see the template's tools"
+					: `MISSING     guard hook settings: ${guards.join(", ")}`,
 				rules.length === 0
 					? "ok          template deny/ask rules"
 					: `MISSING     template rules: ${rules.join(", ")}`,
@@ -150,7 +196,10 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 		};
 	}
 	if (changes === 0) {
-		return { ok: true, lines: ["Already has the template's hooks, rules and attribution - skip"] };
+		return {
+			ok: true,
+			lines: ["Already has the template's hooks, guard settings, rules and attribution - skip"],
+		};
 	}
 
 	const backup = `${settingsPath}${BACKUP_SUFFIX}.${timestamp()}`;
@@ -161,6 +210,7 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 		ok: true,
 		lines: [
 			...(hooks.length > 0 ? [`Hooks registered: ${hooks.join(", ")}`] : []),
+			...(guards.length > 0 ? [`Guard hooks set: ${guards.join(", ")}`] : []),
 			...(rules.length > 0 ? [`Rules added: ${rules.join(", ")}`] : []),
 			...(attribution.length > 0 ? ["Attribution set: no lines in commits and PRs"] : []),
 			`Backup of the previous file: ${backup}`,
