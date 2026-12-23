@@ -8,6 +8,9 @@ Notable changes to the project. The format follows
 
 ### Changed
 
+- `15-git/README.md` chooses the GitHub account by address too, with `credential` sections in
+  `~/.gitconfig.local`: the `includeIf` rules only apply inside a repository, so a `git clone`
+  made Git Credential Manager ask which account to use.
 - The global command hook is now a universal floor, `50-claude/hooks/floor-guard.mjs`: it denies
   a forced push, `git reset --hard`, deleting a drive or the home folder, formatting a disk, and
   reading or copying a secret through the shell. It knows no repo and reads no configuration:
