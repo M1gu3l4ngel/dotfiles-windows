@@ -148,6 +148,8 @@ Notable changes to the project. The format follows
 
 - A push's output redirection (`2>&1`, `>push.log`) is no longer read as a refspec: a plain push to
   `staging`, or to `main` in a main-only repo, asked when its output was redirected.
+- `githooks/post-merge` no longer runs `install.ps1` in a linked worktree: a merge there pointed
+  every configuration link of the machine at the worktree's temporary folder.
 
 ## [1.0.0] - 2026-11-24
 

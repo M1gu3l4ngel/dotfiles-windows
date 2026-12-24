@@ -3,6 +3,13 @@
 # core.hooksPath). It runs install.ps1 again to apply what the pull brought: new links and
 # unregistered Claude Code hooks. The installer skips what is already done, so a pull with no news
 # changes nothing.
+# A linked worktree is temporary: installing from it would point every link of the machine at a
+# folder that is going to be deleted.
+if [ "$(git rev-parse --absolute-git-dir)" != "$(git rev-parse --path-format=absolute --git-common-dir)" ]; then
+	echo "post-merge: linked worktree, install.ps1 not run"
+	exit 0
+fi
+
 # Prefers pwsh: PowerShell 5.1 needs admin to create symlinks even with Developer Mode on.
 installer="$(git rev-parse --show-toplevel)/install.ps1"
 if command -v pwsh >/dev/null 2>&1; then
