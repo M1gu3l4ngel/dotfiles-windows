@@ -8,9 +8,12 @@
   el hash.
 - **Un cambio, un commit.** Dos cambios independientes van en dos commits, para
   que cada uno se pueda revisar y revertir solo.
-- **Push nunca, salvo que el usuario lo pida**: cada push gasta minutos de
-  Actions. Nunca `--force` ni operaciones que reescriben historia
-  (`filter-repo`, `rebase`, `reset`): se avisa y se entrega el comando.
+- **Push a `main`, agrupado**, como dice la regla global para un repo con solo
+  `main`: cada 15 a 20 commits, `git push origin main` sin preguntar; después
+  se sigue el CI hasta verde y se avisa al usuario. Cada push gasta minutos de
+  Actions: antes de esa cuenta, solo si el usuario lo pide.
+- Nunca `--force` ni operaciones que reescriben historia (`filter-repo`,
+  `rebase`, `reset`): se avisa y se entrega el comando.
 - Si la firma falla (clave GPG caducada en el agente), se para y se pide al
   usuario que la desbloquee. Nunca `--no-gpg-sign`.
 - **Etiquetas de versión**: al cerrar un release (CHANGELOG con fecha y su
