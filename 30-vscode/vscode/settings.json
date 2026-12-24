@@ -181,4 +181,5 @@
 	"[powershell]": {
 		"editor.defaultFormatter": "ms-vscode.powershell",
 	},
+	"js/ts.experimental.useTsgo": true,
 }
