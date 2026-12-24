@@ -60,6 +60,5 @@ español).
   **Mermaid** (bloque con lenguaje `mermaid`, GitHub lo dibuja): `flowchart`, etiquetas entre
   comillas, `<br/>` y `·` para separar, sin colores propios (se ve en tema
   claro y oscuro).
-- Es un bloque de código: idéntico en las dos versiones, con etiquetas en
-  inglés. El texto de alrededor lo explica en cada idioma.
+- Las etiquetas van en inglés y el texto de alrededor explica el diagrama.
 - Pocos y con propósito: un diagrama que repite una lista sobra.
