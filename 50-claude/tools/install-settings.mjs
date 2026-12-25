@@ -2,7 +2,7 @@
 // @ts-check
 // Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: the hooks
 // and deny/ask rules it lacks, the guard hooks' onFailure and matcher, and the template's
-// attribution.
+// attribution. It also takes out the hooks this layer retired, whose files no longer exist.
 //
 // Claude Code only runs a hook registered in that file, and it is local (it holds the user's home
 // and whatever Claude Code writes on each machine), so it is merged, never linked. One script for
@@ -20,6 +20,14 @@ import { parseArgs } from "node:util";
 const HOME_PLACEHOLDER = "REEMPLAZA_RUTA_HOME";
 const BACKUP_SUFFIX = ".pre-dotfiles.bak";
 
+/** Hooks this layer registered once and no longer ships, relative to the home folder. */
+const RETIRED_HOOKS = [
+	".claude/hooks/block-forbidden-commands.mjs",
+	".claude/panel/hooks/panel-record-publish.mjs",
+	".claude/panel/hooks/panel-remind-refresh.mjs",
+	".claude/panel/hooks/panel-session-start.mjs",
+];
+
 /**
  * The template's text with this machine's home in place of the placeholder. Forward slashes, so
  * the JSON needs no escaping and the hook command works in any shell.
@@ -29,6 +37,36 @@ const BACKUP_SUFFIX = ".pre-dotfiles.bak";
  */
 export function fillTemplate(templateText, home) {
 	return templateText.replaceAll(HOME_PLACEHOLDER, home.replaceAll("\\", "/"));
+}
+
+/**
+ * Takes the retired hooks out of `settings`: their files are gone, so each one would fail on every
+ * call it still listens to. Only the exact files under this home count, never another hook of the
+ * machine. A group left without hooks goes too. Returns what it removed.
+ *
+ * @param {any} settings Changed in place.
+ * @param {string} home
+ * @returns {string[]}
+ */
+export function removeRetiredHooks(settings, home) {
+	const removed = [];
+	const retired = RETIRED_HOOKS.map((file) => `${home.replaceAll("\\", "/")}/${file}`);
+	for (const [event, groups] of Object.entries(settings.hooks ?? {})) {
+		const kept = [];
+		for (const group of groups) {
+			const hooks = group.hooks ?? [];
+			const live = hooks.filter((/** @type {any} */ hook) => {
+				const command = String(hook.command).replaceAll("\\", "/");
+				const file = retired.find((candidate) => command.includes(candidate));
+				if (file) removed.push(`${event}: ${path.posix.basename(file)}`);
+				return !file;
+			});
+			if (live.length === hooks.length) kept.push(group);
+			else if (live.length > 0) kept.push({ ...group, hooks: live });
+		}
+		settings.hooks[event] = kept;
+	}
+	return removed;
 }
 
 /**
@@ -170,11 +208,12 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 
 	const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
 	const template = JSON.parse(templateText);
+	const retired = removeRetiredHooks(settings, home);
 	const hooks = addMissingHooks(settings, template);
 	const guards = syncGuardHooks(settings, template);
 	const rules = addMissingPermissions(settings, template);
 	const attribution = applyAttribution(settings, template);
-	const changes = hooks.length + guards.length + rules.length + attribution.length;
+	const changes = retired.length + hooks.length + guards.length + rules.length + attribution.length;
 
 	if (check) {
 		return {
@@ -183,6 +222,9 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 				hooks.length === 0
 					? "ok          Claude Code hooks registered"
 					: `MISSING     unregistered hooks: ${hooks.join(", ")}`,
+				retired.length === 0
+					? "ok          no retired hooks"
+					: `RETIRED     hooks still registered: ${retired.join(", ")}`,
 				guards.length === 0
 					? "ok          guard hooks stop on failure and see the template's tools"
 					: `MISSING     guard hook settings: ${guards.join(", ")}`,
@@ -209,6 +251,7 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 	return {
 		ok: true,
 		lines: [
+			...(retired.length > 0 ? [`Retired hooks removed: ${retired.join(", ")}`] : []),
 			...(hooks.length > 0 ? [`Hooks registered: ${hooks.join(", ")}`] : []),
 			...(guards.length > 0 ? [`Guard hooks set: ${guards.join(", ")}`] : []),
 			...(rules.length > 0 ? [`Rules added: ${rules.join(", ")}`] : []),

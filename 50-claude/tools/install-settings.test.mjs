@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -13,6 +13,7 @@ import {
 	addMissingPermissions,
 	applyAttribution,
 	installSettings,
+	removeRetiredHooks,
 	syncGuardHooks,
 } from "./install-settings.mjs";
 
@@ -55,6 +56,38 @@ test("hooks are added by event and file, into the group with the same matcher", 
 	assert.equal(settings.hooks.PreToolUse.length, 1);
 	assert.equal(settings.hooks.PreToolUse[0].hooks.length, 2);
 	assert.deepEqual(addMissingHooks(settings, template), []);
+});
+
+test("retired hooks are removed, with the group they leave empty, and the machine's own stay", () => {
+	const retired = { command: 'node "C:/Users/x/.claude/panel/hooks/panel-session-start.mjs"' };
+	const own = { command: 'node "C:/Users/x/.claude/hooks/session-sync.mjs"' };
+	const project = { command: 'node "D:/repo/.claude/hooks/block-forbidden-commands.mjs"' };
+	const settings = {
+		hooks: {
+			SessionStart: [{ matcher: "startup|clear", hooks: [retired, own] }],
+			PostToolUse: [
+				{ matcher: "Artifact", hooks: [{ command: 'node "C:/Users/x/.claude/panel/hooks/panel-record-publish.mjs"' }] },
+				{ matcher: "Bash", hooks: [project] },
+			],
+		},
+	};
+	assert.deepEqual(removeRetiredHooks(settings, "C:\\Users\\x"), [
+		"SessionStart: panel-session-start.mjs",
+		"PostToolUse: panel-record-publish.mjs",
+	]);
+	assert.deepEqual(settings.hooks, {
+		SessionStart: [{ matcher: "startup|clear", hooks: [own] }],
+		PostToolUse: [{ matcher: "Bash", hooks: [project] }],
+	});
+	assert.deepEqual(removeRetiredHooks(settings, "C:\\Users\\x"), []);
+});
+
+test("the template registers no hook file the layer does not ship", () => {
+	const layerDir = fileURLToPath(new URL("..", import.meta.url));
+	const text = readFileSync(path.join(layerDir, "settings.template.json"), "utf8");
+	const files = [...text.matchAll(/REEMPLAZA_RUTA_HOME\/\.claude\/([\w./-]+\.mjs)/g)].map((match) => match[1]);
+	assert.ok(files.length > 0);
+	for (const file of files) assert.ok(existsSync(path.join(layerDir, file)), file);
 });
 
 test("a registered guard takes the template's onFailure, and its group the matcher unless it holds hooks of its own (Core #1348)", () => {
