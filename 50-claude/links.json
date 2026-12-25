@@ -33,6 +33,11 @@
       "target": "rules/repo-conventions.md",
       "label": "Claude rule repo-conventions"
     },
+    {
+      "source": "rules/repo-defaults.md",
+      "target": "rules/repo-defaults.md",
+      "label": "Claude rule repo-defaults"
+    },
     { "source": "skills/new-repo", "target": "skills/new-repo", "label": "Claude skill new-repo" },
     { "source": "tools", "target": "tools", "label": "Claude shared tools" }
   ]

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Line budget for what the global Claude Code layer puts into a session's context: CLAUDE.md, the
-// rule and the skill. Exits 0 if every file fits and 1 if one exceeds its budget, so it can run in
+// rules and the skill. Exits 0 if every file fits and 1 if one exceeds its budget, so it can run in
 // tools/check.ps1 or a pre-commit hook. Runs the same on Windows and Linux.
 //
 // Usage: node 50-claude/check-budget.mjs
@@ -15,9 +15,11 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // and scripts never load, and a cap on them only forced code to be squeezed to fit (Core #540,
 // dropped in Core #549).
 const BUDGETS = [
-  { file: 'CLAUDE.md', maxLines: 60 },
-  // The rule loads in every session, like CLAUDE.md: keep it short. The skill loads only when used.
+  { file: 'CLAUDE.md', maxLines: 45 },
+  // The rules load in every session, like CLAUDE.md: keep them short. A repo with its own rules
+  // leaves repo-defaults.md out. The skill loads only when used.
   { file: 'rules/repo-conventions.md', maxLines: 30 },
+  { file: 'rules/repo-defaults.md', maxLines: 45 },
   { file: 'skills/new-repo/SKILL.md', maxLines: 150 },
   { file: 'skills/new-repo/docs-standard.md', maxLines: 170 },
 ];

@@ -11,7 +11,8 @@ se nombran sus repos, plantillas) **no está aquí**: vive en su cerebro, y lo q
 diga el cerebro manda sobre lo de aquí.
 
 Ya aplican y no se repiten: repo solo en inglés, editar con Edit/Write,
-commits y push, carpeta de trabajo y formato (`~/.claude/CLAUDE.md`).
+carpeta de trabajo (`~/.claude/CLAUDE.md`), commits y push y formato
+(`~/.claude/rules/repo-defaults.md`).
 
 ## 1. Antes de tocar nada
 

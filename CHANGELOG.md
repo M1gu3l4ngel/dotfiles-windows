@@ -14,6 +14,10 @@ Notable changes to the project. The format follows
 
 ### Changed
 
+- The global `CLAUDE.md` keeps only what holds in any folder. How work is done in a repo with no
+  rules of its own (commits and pushes, delegation, findings, tasks, formatting, names, pnpm,
+  compaction) moves to `50-claude/rules/repo-defaults.md`, which a repo that writes all of them
+  leaves out with `claudeMdExcludes`, so no session loads two versions of a rule (Core #1545).
 - `install-settings.mjs` takes the hooks this layer retired out of `~/.claude/settings.json`, with
   the usual backup: it only added hooks, so a retired one kept failing on every call.
 - The two command guards stop the call when they fail (Core #1348). `settings.template.json`

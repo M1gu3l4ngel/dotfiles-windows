@@ -9,8 +9,15 @@ specific to a machine stays local (it is not versioned).
 Each file is linked to the same path under `~/.claude/` unless it says otherwise. "Portable"
 means it runs on Windows and Linux.
 
-- **`CLAUDE.md`**: universal rules: English-only repos, work folder, editing with Edit/Write, confirming before deleting, interaction, compaction. It also includes the names the user gives to the agents, from the file Creaskar Office keeps in the home folder.
+- **`CLAUDE.md`**: universal rules: English-only repos, work folder, editing with Edit/Write, confirming before deleting, no private data in a public repo, interaction. It also includes the names the user gives to the agents, from the file Creaskar Office keeps in the home folder.
 - **`rules/repo-conventions.md`**: global rule (Spanish, loaded in every project): what every repo has, and to report what is missing as a finding.
+- **`rules/repo-defaults.md`**: global rule (Spanish): how work is done in a repo with no rules of its own: commits and pushes, delegation, findings, tasks, formatting, names, pnpm, compaction. A repo that writes all of these in its `CLAUDE.md` or `.claude/rules/` leaves this file out, so no session loads two versions of a rule:
+
+    ```json
+    { "claudeMdExcludes": ["**/.claude/rules/repo-defaults.md"] }
+    ```
+
+    That goes in the repo's `.claude/settings.json` ([memory](https://code.claude.com/docs/en/memory#exclude-specific-claude-md-files)). It leaves out whole files, which is why these rules are not in `CLAUDE.md`: what protects any folder stays there and always loads.
 - **`skills/new-repo/`**: global skill (Spanish) that creates a well-built repo or completes an existing one: GitHub description and topics, `main` protection, license, README with a diagram, CHANGELOG, `CLAUDE.md`, formatting, CI and the organization's brain catalog. Its `docs-standard.md` is the documentation standard of every repo (which files each kind of repo carries, their section order and how they are written), with English templates in `templates/`. Company specifics live in each company's brain.
 - **`statusline.mjs`**: the status line (model, context in tokens, folder).
 - **`hooks/block-shell-edits.mjs`**: `PreToolUse` hook that enforces editing with Edit/Write: it blocks `sed -i`, redirections and heredocs, and lets temporary files through. Portable.
@@ -19,7 +26,7 @@ means it runs on Windows and Linux.
 - **`hooks/reply-in-spanish.mjs`**: `PostToolUse` and `Stop` hook that keeps replies in Spanish: after each tool it warns Claude if what it last wrote is in English, and it blocks a turn that ends in English. It ignores code, paths and identifiers. Portable.
 - **`hooks/session-sync.mjs`**: `SessionStart` hook that puts the repo and the company brain next to it (`../brain`) at their remote's commit (a fast-forward of a clean clone; one with local work is only reported), and reports in red the commits due to be pushed and each workflow whose last run failed. Portable.
 - **`settings.template.json`** (a template, not linked): the portable base for `settings.json`, with generic secret `deny`/`ask` rules, the hooks and status line, `skillOverrides` and the preferences that hold on any PC (`theme`, `tui`, `autoUpdatesChannel`). The two command guards (`block-shell-edits` and `floor-guard`) see Bash, PowerShell and the panel's terminal (`mcp__terminal__run_in_terminal`), and carry `"onFailure": "block"` (Claude Code 2.1.295 or later): a guard that does not start, crashes or outlives its 10 s timeout stops the call instead of letting it through unguarded. Each guard answers `ask` after 8 s of its own, so one that only runs slow asks instead of stopping every call; `hooks/guard-deadline.test.mjs` tests both.
-- **`check-budget.mjs`** (a script, not linked): counts the lines of what loads into a session's context (`CLAUDE.md`, the rule and the skill) and fails if they exceed their budget. Hooks and scripts never load, so they have no cap. Run by `tools/check.ps1` and CI; on its own, `node 50-claude/check-budget.mjs`. Portable.
+- **`check-budget.mjs`** (a script, not linked): counts the lines of what loads into a session's context (`CLAUDE.md`, the rules and the skill) and fails if they exceed their budget. Hooks and scripts never load, so they have no cap. Run by `tools/check.ps1` and CI; on its own, `node 50-claude/check-budget.mjs`. Portable.
 - **`links.json`** (data, not linked): the layer's links, with `source` relative to `50-claude/`, `target` relative to `~/.claude/`, and a `label`. `lib/links.ps1` here and `lib/links.sh` in dotfiles-parrot read it, so a new piece reaches both systems with one entry.
 - **`tools/`**: shared scripts any repo or installer runs with `node`, each with its tests.
   - **`check-comments.mjs`** fails on a Spanish code comment and prints its exemptions; a repo configures it with `.claude/comments.json` ([comments](../docs/contributing/comments.md#the-check-in-any-repo)). Portable.

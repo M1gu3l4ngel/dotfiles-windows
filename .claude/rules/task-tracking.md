@@ -1,7 +1,7 @@
 # Tareas: issues de GitHub
 
 Las tareas de este repo son issues de `M1gu3l4ngel/dotfiles-windows`, uno por tarea, como
-dice la regla global (`50-claude/CLAUDE.md`). No hay listas de tareas en el repo.
+dice la regla global (`50-claude/rules/repo-defaults.md`). No hay listas de tareas en el repo.
 
 - **El repo es público y sus issues también**: sin datos personales, de empresas o clientes, ni
   nombres de proyectos privados. Un fallo de seguridad nunca va en un issue: `SECURITY.md`.
