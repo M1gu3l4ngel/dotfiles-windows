@@ -3,6 +3,7 @@
 Capa global: **solo comportamiento universal**. Lo de cada proyecto vive en su repo.
 El detalle de la máquina (carpeta de trabajo, cachés, variables, trampas del sistema, qué no tocar) está en
 `~/.claude/entorno.md`: **léelo antes de operar fuera de un repo** (mover/borrar/instalar en disco, tocar cachés, WSL, Docker o herramientas globales).
+Cómo llama el usuario a cada agente lo escribe Creaskar Office en este archivo: @~/.com.creaskar.office/who-is-who.md
 
 ## Documentación: repo solo en inglés
 - Qué documentos lleva un repo, su orden y cómo se escriben: `~/.claude/skills/new-repo/docs-standard.md`, con sus plantillas. Todo documento (README, CONTRIBUTING, CHANGELOG, SECURITY, CODE_OF_CONDUCT, `docs/`, README de carpetas) va solo en inglés: sin copia `X.es.md` ni selector de idioma. Vale también en los repos privados, pensando en publicarlos algún día. El español de un producto va por su i18n, no por el repo.

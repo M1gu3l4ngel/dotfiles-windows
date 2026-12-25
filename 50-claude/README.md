@@ -9,7 +9,7 @@ specific to a machine stays local (it is not versioned).
 Each file is linked to the same path under `~/.claude/` unless it says otherwise. "Portable"
 means it runs on Windows and Linux.
 
-- **`CLAUDE.md`**: universal rules: English-only repos, work folder, editing with Edit/Write, confirming before deleting, interaction, compaction.
+- **`CLAUDE.md`**: universal rules: English-only repos, work folder, editing with Edit/Write, confirming before deleting, interaction, compaction. It also includes the names the user gives to the agents, from the file Creaskar Office keeps in the home folder.
 - **`rules/repo-conventions.md`**: global rule (Spanish, loaded in every project): what every repo has, and to report what is missing as a finding.
 - **`skills/new-repo/`**: global skill (Spanish) that creates a well-built repo or completes an existing one: GitHub description and topics, `main` protection, license, README with a diagram, CHANGELOG, `CLAUDE.md`, formatting, CI and the organization's brain catalog. Its `docs-standard.md` is the documentation standard of every repo (which files each kind of repo carries, their section order and how they are written), with English templates in `templates/`. Company specifics live in each company's brain.
 - **`statusline.mjs`**: the status line (model, context in tokens, folder).
