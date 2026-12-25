@@ -10,9 +10,7 @@ Qué documentos lleva el repo, el orden de sus secciones y cómo se escriben los
 lo comprueba con `check-docs.mjs`. Lo de aquí lo completa para este repo.
 
 Aplica a los `README`, `CONTRIBUTING`, `CHANGELOG`, `SECURITY`, `CODE_OF_CONDUCT` y
-`docs/`. No a `CLAUDE.md`,
-`.claude/rules/` ni a `docs/tasks.md` y `docs/backlog.md` (instrucciones y lista
-de trabajo del agente, solo en español; el panel de tareas lee sus títulos en
+`docs/`. No a `CLAUDE.md` ni a `.claude/rules/` (instrucciones del agente, solo en
 español).
 
 ## Idioma: la documentación va solo en inglés
@@ -23,8 +21,8 @@ español).
   muestra el programa (mensajes, salidas) se citan tal cual.
 - `tools/check.ps1` (`50-claude/tools/check-docs.mjs`) falla si aparece una
   copia `.es.md` o un selector, o si hay enlaces o anclas rotos.
-- En español solo la capa del agente: `CLAUDE.md`, `.claude/rules/`, las reglas
-  y el skill de `50-claude/`, `docs/tasks.md` y `docs/backlog.md`.
+- En español solo la capa del agente: `CLAUDE.md`, `.claude/rules/` y las
+  reglas y el skill de `50-claude/`.
 - En inglés: comentarios de código, salida de los scripts, `reason` de los hooks
   y nombres de los tests (`docs/contributing/comments.md`); los mensajes de
   commit también (`git.md`).

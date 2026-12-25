@@ -20,12 +20,11 @@ means it runs on Windows and Linux.
 - **`hooks/session-sync.mjs`**: `SessionStart` hook that puts the repo and the company brain next to it (`../brain`) at their remote's commit (a fast-forward of a clean clone; one with local work is only reported), and reports in red the commits due to be pushed and each workflow whose last run failed. Portable.
 - **`settings.template.json`** (a template, not linked): the portable base for `settings.json`, with generic secret `deny`/`ask` rules, the hooks and status line, `skillOverrides` and the preferences that hold on any PC (`theme`, `tui`, `autoUpdatesChannel`). The two command guards (`block-shell-edits` and `floor-guard`) see Bash, PowerShell and the panel's terminal (`mcp__terminal__run_in_terminal`), and carry `"onFailure": "block"` (Claude Code 2.1.295 or later): a guard that does not start, crashes or outlives its 10 s timeout stops the call instead of letting it through unguarded. Each guard answers `ask` after 8 s of its own, so one that only runs slow asks instead of stopping every call; `hooks/guard-deadline.test.mjs` tests both.
 - **`check-budget.mjs`** (a script, not linked): counts the lines of what loads into a session's context (`CLAUDE.md`, the rule and the skill) and fails if they exceed their budget. Hooks and scripts never load, so they have no cap. Run by `tools/check.ps1` and CI; on its own, `node 50-claude/check-budget.mjs`. Portable.
-- **`panel/`**: the task panel, an artifact generated from a repo's `docs/tasks.md` and `docs/backlog.md`, with its hooks. Each repo turns it on with `.claude/panel.json`. See [panel/README.md](panel/README.md).
 - **`links.json`** (data, not linked): the layer's links, with `source` relative to `50-claude/`, `target` relative to `~/.claude/`, and a `label`. `lib/links.ps1` here and `lib/links.sh` in dotfiles-parrot read it, so a new piece reaches both systems with one entry.
 - **`tools/`**: shared scripts any repo or installer runs with `node`, each with its tests.
   - **`check-comments.mjs`** fails on a Spanish code comment and prints its exemptions; a repo configures it with `.claude/comments.json` ([comments](../docs/contributing/comments.md#the-check-in-any-repo)). Portable.
   - **`check-docs.mjs`** fails on a translated copy (`X.es.md`), a language selector, a broken link or anchor, or a table row over 120 characters. It leaves out every `CLAUDE.md`, `.claude/` and the task lists; a repo adds its own with `--exclude`. Portable.
-  - **`install-settings.mjs`** creates `~/.claude/settings.json` from the template, or adds the hooks and `deny`/`ask` rules it lacks and gives the guard hooks the template's `onFailure` and matcher, with a dated backup; `--check` only reports. The installer of each system calls it (`install.ps1` here, `install.sh` in dotfiles-parrot). Portable.
+  - **`install-settings.mjs`** creates `~/.claude/settings.json` from the template, or adds the hooks and `deny`/`ask` rules it lacks, gives the guard hooks the template's `onFailure` and matcher, and takes out the hooks this layer retired, with a dated backup; `--check` only reports. The installer of each system calls it (`install.ps1` here, `install.sh` in dotfiles-parrot). Portable.
 - **`entorno.template.md`** (a template, not linked): the sections of the local `~/.claude/entorno.md` (Spanish, like `CLAUDE.md`), valid on Windows and Linux, with no data from any machine.
 
 ## What is NOT versioned (stays local, per machine)
@@ -58,7 +57,8 @@ layer is the same on every machine:
       security rule has to reach every machine), with a dated `.pre-dotfiles.bak`
       backup first. A template hook already registered takes the template's
       `onFailure`, and its group the template's matcher when every hook in it is
-      the template's; everything else in the file stays as it was.
+      the template's. A hook this layer retired (`RETIRED_HOOKS`) is taken out,
+      because its file is gone; everything else in the file stays as it was.
     - To undo the failure mode, take `"onFailure": "block"` out of the two guards
       in `~/.claude/settings.json` (or restore the `.pre-dotfiles.bak` the
       installer left), and out of the template, or the next install puts it back.

@@ -8,7 +8,7 @@ El detalle de la máquina (carpeta de trabajo, cachés, variables, trampas del s
 - Qué documentos lleva un repo, su orden y cómo se escriben: `~/.claude/skills/new-repo/docs-standard.md`, con sus plantillas. Todo documento (README, CONTRIBUTING, CHANGELOG, SECURITY, CODE_OF_CONDUCT, `docs/`, README de carpetas) va solo en inglés: sin copia `X.es.md` ni selector de idioma. Vale también en los repos privados, pensando en publicarlos algún día. El español de un producto va por su i18n, no por el repo.
 - Placeholders en inglés neutro. El check del repo (CI) lo verifica: ninguna copia `.es.md` ni selector, y enlaces y anclas que funcionan (`check-docs.mjs`).
 - **Nunca desfasada**: cada cambio actualiza en el mismo commit los README, sus diagramas (se amplían si el cambio añade una pieza o una relación) y los docs que lo describen, y el cerebro de la organización (`../brain`) recibe en el mismo cierre toda decisión, proceso o puesto nuevo. Clara, precisa, concisa y cuidada.
-- En inglés: comentarios de código, salida de los scripts, `reason` de los hooks y nombres de los tests (guía: `docs/contributing/comments.md` de dotfiles-windows); y los commits, en imperativo, nunca en dos idiomas. Solo en español, la capa del agente: `CLAUDE.md`, `AGENTS.md`, `.claude/` y las listas del panel (`docs/tasks.md`, `docs/backlog.md`). Excepción: en los cerebros y en brain-template, `AGENTS.md` y `CLAUDE.md` van en inglés.
+- En inglés: comentarios de código, salida de los scripts, `reason` de los hooks y nombres de los tests (guía: `docs/contributing/comments.md` de dotfiles-windows); y los commits, en imperativo, nunca en dos idiomas. Solo en español, la capa del agente: `CLAUDE.md`, `AGENTS.md` y `.claude/`. Excepción: en los cerebros y en brain-template, `AGENTS.md` y `CLAUDE.md` van en inglés.
 
 ## Carpeta de trabajo: la que dice `entorno.md`
 - El disco o la carpeta del sistema es solo sistema y programas. **Nada de trabajo nuevo ahí** (proyectos, cachés, clones, descargas, temporales grandes): va en la carpeta de trabajo de `entorno.md`.
@@ -37,12 +37,10 @@ Todo cambio a un archivo va con `Edit` o `Write`, **nunca por shell** (`sed`, `a
 - Al empezar en una zona se lee lo que hay y la documentación oficial de cada herramienta, librería o servicio que toca, de la versión instalada y no de memoria (se cita la página): lo que el repo hace distinto de lo que recomienda es un hallazgo. Se avisa lo que está mal aunque nadie lo pida (o «sin hallazgos»): una línea por hallazgo, con archivo, qué pasa y qué se recomienda. Lo pequeño se arregla en el mismo cambio y se dice; lo demás se propone y decide el usuario. El código muerto confirmado (versionado en git y sin ningún uso según la herramienta del repo o una búsqueda de cada referencia) se borra sin preguntar, aunque fuera anterior al cambio, y el cierre dice qué se borró.
 - Saber algo y no decirlo es el fallo: un hueco de verificación o una limitación conocida se avisa la primera vez que aparece, y al cerrar se repite lo que quedó sin resolver.
 
-## Artefacto de tareas
-- **Un repo con oficina de agentes** (su `docs/tasks.md` apunta a un tablero de GitHub Projects) lleva sus tareas ahí, un issue por tarea, sin panel ni «Por probar», según la regla del propio repo. En los proyectos simples, el panel de tareas («Panel <proyecto>», `~/.claude/panel/`) es una vista de `docs/tasks.md` y `docs/backlog.md`: el estado se escribe en `tasks.md`, se genera (`node ~/.claude/panel/generate.mjs`, o el `pnpm generate:panel` del repo si lo trae) y se republica; la página nunca se edita a mano. Formato: el README de esa carpeta.
-- Un trabajo de varios bloques en un repo sin `.claude/panel.json` empieza con `node ~/.claude/panel/init.mjs`, antes de tocar código.
-- Se republica al cerrar cada bloque o al cambiar las tareas. Lo que le toca probar al usuario no se quita hasta que diga que lo probó.
-- **`**Estado:** en curso` marca solo lo que se está haciendo ahora**, en un solo bloque: al empezar otro se mueve, en la misma publicación.
-- **«Por probar» se llena al cerrar cada tarea** con lo que el usuario debe comprobar, una casilla por comprobación y su dispositivo delante si no vale en todos.
+## Tareas: issues de GitHub
+- **Un issue por tarea, en el repo de su proyecto.** Creaskar Office los enseña. No se llevan listas en archivos del repo ni en un artefacto. Si el repo es público, el issue no lleva datos privados: ni personales, ni de empresas o clientes, ni de otros proyectos.
+- **Un repo con oficina de agentes** (su `docs/tasks.md` apunta a un tablero de GitHub Projects) sigue usando su tablero, según la regla del propio repo.
+- Un trabajo de varias partes empieza creando sus issues, antes de tocar código. Un issue se cierra cuando está hecho y verificado; si al usuario le toca probar algo, se le dice y queda abierto hasta que diga que lo probó.
 
 ## Formato
 - El estilo de un proyecto es su `.prettierrc` y su `.editorconfig`; los globales (dotfiles, `40-format/`, enlazados en `~` y en la carpeta de trabajo) solo cubren proyectos sin configuración propia. Al crear un proyecto compartido o con CI, dale la suya.

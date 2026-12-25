@@ -47,7 +47,7 @@ To see what the installer would change on your PC without changing anything:
   better drawn, a Mermaid diagram with English labels.
 - **English** in code comments, script output, hook messages and test names, following
   [docs/contributing/comments.md](docs/contributing/comments.md). The rules in
-  `.claude/rules/` and the task lists (`docs/tasks.md`, `docs/backlog.md`) are Spanish only.
+  `.claude/rules/` are Spanish only.
 - **Plain documentation:** no emojis, commands that copy and work as they are.
 
 The conventions live in `.claude/rules/`. They are plain Markdown: they work the same for
@@ -59,9 +59,9 @@ people and for Claude Code, which loads them automatically.
 | `git.md` | Commits, format, signing, noreply email |
 | `file-edits.md` | Editing with Edit/Write, protected files |
 | `powershell.md` | PowerShell conventions |
-| `documentation.md` | Documentation style and the two-language rule |
+| `documentation.md` | Documentation style and the English-only rule |
 | `environment.md` | Disks, Developer Mode, symlinks, WSL |
-| `task-tracking.md` | `docs/tasks.md`, `docs/backlog.md` and the task panel generated from them |
+| `task-tracking.md` | Pending work as GitHub issues, one per task, with no private data |
 
 ## Commits and pull requests
 
@@ -86,8 +86,7 @@ type(scope): <summary>
   explains.
 
 A pull request does one thing and fills in its template. A change people notice adds its line
-under "Unreleased" in [CHANGELOG.md](CHANGELOG.md) and under "Sin publicar" in its Spanish
-pair. CI has to pass: the same checks as `.\tools\check.ps1`, plus the secrets scan.
+under "Unreleased" in [CHANGELOG.md](CHANGELOG.md). CI has to pass: the same checks as `.\tools\check.ps1`, plus the secrets scan.
 
 ## License
 

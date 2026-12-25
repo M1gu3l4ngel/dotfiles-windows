@@ -34,7 +34,6 @@
       "label": "Claude rule repo-conventions"
     },
     { "source": "skills/new-repo", "target": "skills/new-repo", "label": "Claude skill new-repo" },
-    { "source": "panel", "target": "panel", "label": "Claude task panel" },
     { "source": "tools", "target": "tools", "label": "Claude shared tools" }
   ]
 }

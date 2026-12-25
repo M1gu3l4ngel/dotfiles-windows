@@ -118,7 +118,8 @@ y el formato que ya usa, con su propio commit en el cerebro.
 ## 7. Cierre
 
 - Corre el check de docs y el formato antes del commit inicial.
-- Si viene trabajo de varios bloques: `node ~/.claude/panel/init.mjs`.
+- Si viene trabajo de varias partes: un issue por tarea en el repo (`gh issue create`), sin datos
+  privados si es público.
 - Informa de lo creado, de la salida de `gh repo view` y de los rulesets, y de lo
   que queda (el push).
 

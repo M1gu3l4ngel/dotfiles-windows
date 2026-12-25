@@ -6,8 +6,16 @@ Notable changes to the project. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- The task panel: `50-claude/panel/` with its page, commands and three hooks, its link and its
+  checks, and this repo's `.claude/panel.json`, `docs/tasks.md` and `docs/backlog.md`. Pending work
+  is now one GitHub issue per task in each project's repo, with no private data in a public one.
+
 ### Changed
 
+- `install-settings.mjs` takes the hooks this layer retired out of `~/.claude/settings.json`, with
+  the usual backup: it only added hooks, so a retired one kept failing on every call.
 - The two command guards stop the call when they fail (Core #1348). `settings.template.json`
   gives `block-shell-edits.mjs` and `floor-guard.mjs` `"onFailure": "block"` and adds the panel's
   terminal, `mcp__terminal__run_in_terminal`, to their matcher. Each guard answers `ask` after 8 s

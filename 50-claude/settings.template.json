@@ -43,18 +43,6 @@
         ]
       },
       {
-        "matcher": "Artifact",
-        "hooks": [
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/panel/hooks/panel-record-publish.mjs\"", "timeout": 10 }
-        ]
-      },
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/panel/hooks/panel-remind-refresh.mjs\"", "timeout": 10 }
-        ]
-      },
-      {
         "matcher": "Bash|PowerShell",
         "hooks": [
           { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/follow-ci.mjs\"", "timeout": 30 }
@@ -65,7 +53,6 @@
       {
         "matcher": "startup|clear",
         "hooks": [
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/panel/hooks/panel-session-start.mjs\"", "timeout": 10 },
           { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/session-sync.mjs\"", "timeout": 60 }
         ]
       }

@@ -121,7 +121,7 @@ goes stale the first time the code changes.
   capitals.
 - No commented-out code: git keeps it.
 - `TODO` only with the condition that ends it (`TODO: remove when …`); the
-  pending work itself goes to `docs/tasks.md`.
+  pending work itself is a GitHub issue.
 - `.ps1` files stay in ASCII: Windows PowerShell 5.1 misreads UTF-8 without a
   BOM.
 
@@ -130,7 +130,6 @@ goes stale the first time the code changes.
 - **Script output** (`install.ps1`, `bootstrap.ps1`, `tools/`) **and CI step names**: English. One text the documentation quotes as is, and the `.ps1` files are ASCII, where Spanish loses its accents.
 - **Hook messages** (`reason`): English, short, ending in the action to take. Claude reads them and still answers the user in Spanish.
 - **Test names**: English. They are code, and CI prints them.
-- **Task panel text and the headings it reads from `docs/tasks.md`**: Spanish, because `docs/tasks.md` is written in Spanish.
 
 ## What is not commented
 
@@ -145,7 +144,7 @@ goes stale the first time the code changes.
 This repo moved its code text from Spanish to English one folder at a time,
 with one commit per folder, as the pilot for other repos.
 
-### The six decisions
+### The five decisions
 
 1. Script output and CI step names are English: one text both documentation
    languages quote as is, and the ASCII `.ps1` files cannot carry Spanish
@@ -156,10 +155,7 @@ with one commit per folder, as the pilot for other repos.
 4. Config files with comments are included (`.gitignore`, `.editorconfig`,
    `.psd1`, VS Code `settings.json`, Dependabot): a reader of the repo meets
    them like any script.
-5. The task panel's visible text and the headings it reads from
-   `docs/tasks.md` stay Spanish, because `docs/tasks.md` is written in Spanish;
-   only the panel's comments changed.
-6. `40-format/` changed in dotfiles-parrot in the same step, so the two copies
+5. `40-format/` changed in dotfiles-parrot in the same step, so the two copies
    stay byte for byte identical.
 
 ### What we learned

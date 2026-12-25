@@ -43,7 +43,7 @@ Each numbered folder is one area of the environment, with its own README.
 - [`20-terminal/`](20-terminal/README.md): Windows Terminal settings.
 - [`30-vscode/`](30-vscode/README.md): VS Code settings, keybindings and extension list.
 - [`40-format/`](40-format/README.md): global Prettier and EditorConfig style for projects without their own.
-- [`50-claude/`](50-claude/README.md): the global Claude Code layer, with `CLAUDE.md`, hooks, status line, task panel and settings template.
+- [`50-claude/`](50-claude/README.md): the global Claude Code layer, with `CLAUDE.md`, hooks, status line, shared tools and settings template.
 - [`60-apps/`](60-apps/README.md): environment apps, the essential ones `bootstrap.ps1` installs and the optional ones.
 
 And around them:

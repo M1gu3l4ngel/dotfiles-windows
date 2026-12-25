@@ -7,9 +7,9 @@
   Checks the syntax of every .ps1 and runs PSScriptAnalyzer, validates the pure JSON files and
   that the two app lists do not overlap, scans tracked files for user paths and company data,
   requires LF line endings, checks the English-only docs (50-claude/tools/check-docs.mjs), enforces the
-  Claude Code layer's line budget, runs the panel, hook and shared tool tests and the task format
-  check, fails on a Spanish code comment (50-claude/tools/check-comments.mjs, which prints its
-  exemptions), and scans the history with gitleaks when it is installed.
+  Claude Code layer's line budget, runs the hook and shared tool tests, fails on a Spanish code
+  comment (50-claude/tools/check-comments.mjs, which prints its exemptions), and scans the history
+  with gitleaks when it is installed.
 
   Exits with a non-zero code if any check fails.
 
@@ -51,7 +51,7 @@ if (Get-Module -ListAvailable PSScriptAnalyzer) {
 else { Skip 'PSScriptAnalyzer not installed (Install-Module PSScriptAnalyzer -Scope CurrentUser)' }
 
 # Pure JSON only: the VS Code files are JSONC, with comments.
-$jsonPure = @('60-apps\essential.json', '60-apps\optional.json', '10-shell\oh-my-posh\capr4n.omp.json', '50-claude\settings.template.json', '50-claude\links.json', '.claude\panel.json', '.claude\comments.json')
+$jsonPure = @('60-apps\essential.json', '60-apps\optional.json', '10-shell\oh-my-posh\capr4n.omp.json', '50-claude\settings.template.json', '50-claude\links.json')
 $jsonOk = $true
 foreach ($rel in $jsonPure) {
 	$p = Join-Path $repo $rel
@@ -126,9 +126,9 @@ if ($crlf.Count -eq 0) { Pass 'LF line endings' }
 else { Fail "CRLF found in: $($crlf -join ', ')" }
 
 # Documents are English only, links, anchors and tables are fine, and every community file is
-# present (50-claude/tools/check-docs.mjs). Besides its defaults (CLAUDE.md, .claude/, the task
-# lists), the global rules, the skill and the entorno.md template are Spanish by design, like the
-# agent instructions they are.
+# present (50-claude/tools/check-docs.mjs). Besides its defaults (CLAUDE.md, .claude/), the global
+# rules, the skill and the entorno.md template are Spanish by design, like the agent instructions
+# they are.
 if (Get-Command node -ErrorAction SilentlyContinue) {
 	$docsOut = node (Join-Path $repo '50-claude\tools\check-docs.mjs') $repo --exclude 50-claude/rules/ --exclude 50-claude/skills/ --exclude 50-claude/entorno.template.md 2>&1
 	if ($LASTEXITCODE -eq 0) { Pass ($docsOut -join ' ') }
@@ -150,18 +150,9 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 }
 else { Skip 'node not installed: 50-claude/ budget not checked' }
 
-# The global panel's parser and, if this repo uses the panel (.claude/panel.json), that
-# docs/tasks.md and docs/backlog.md follow its format: a panel that cannot be generated would stop
-# saying the same as the repo.
 if (Get-Command node -ErrorAction SilentlyContinue) {
-	# TAP output: ASCII only, with 'not ok' on each failure, easy to filter here.
-	$panelTests = node --test --test-reporter=tap (Join-Path $repo '50-claude\panel\board.test.mjs') 2>&1
-	if ($LASTEXITCODE -eq 0) { Pass "Task panel: $((($panelTests | Select-String '^# pass ') -replace '^# pass ', '')) tests" }
-	else {
-		Fail 'Task panel: failed tests'
-		$panelTests | Select-String 'not ok' | ForEach-Object { Write-Host "       $_" }
-	}
-	# Every hook's tests, not a list: a new hook's file is run the day it lands.
+	# Every hook's tests, not a list: a new hook's file is run the day it lands. TAP output is ASCII
+	# only, with 'not ok' on each failure, easy to filter here.
 	$hookFiles = @(Get-ChildItem (Join-Path $repo '50-claude\hooks') -Filter '*.test.mjs' | ForEach-Object FullName)
 	$hookTests = node --test --test-reporter=tap @hookFiles 2>&1
 	if ($LASTEXITCODE -eq 0) { Pass "Hooks: $((($hookTests | Select-String '^# pass ') -replace '^# pass ', '')) tests" }
@@ -189,14 +180,8 @@ if (Get-Command node -ErrorAction SilentlyContinue) {
 		Fail 'Spanish comments found:'
 		$commentOut | ForEach-Object { Write-Host "       $_" }
 	}
-	$panelCheck = node (Join-Path $repo '50-claude\panel\check.mjs') $repo 2>&1
-	if ($LASTEXITCODE -eq 0) { Pass "Task panel: $($panelCheck -join ' ')" }
-	else {
-		Fail 'Task panel: format of docs/tasks.md or docs/backlog.md'
-		$panelCheck | ForEach-Object { Write-Host "       $_" }
-	}
 }
-else { Skip 'node not installed: task panel not tested' }
+else { Skip 'node not installed: hooks, shared tools and comments not checked' }
 
 if (Get-Command gitleaks -ErrorAction SilentlyContinue) {
 	gitleaks git --no-banner --redact $repo 2>&1 | Out-Null

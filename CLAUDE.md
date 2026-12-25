@@ -19,6 +19,7 @@ frontmatter `paths:`.
 - `powershell.md`: convenciones de PowerShell (al tocar `.ps1`).
 - `documentation.md`: estilo sobrio de la documentación (al tocar `.md`).
 - `environment.md`: discos C:/D:, Developer Mode, symlinks, WSL, prompt.
+- `task-tracking.md`: las tareas son issues de este repo, sin datos privados.
 
 Documentación oficial de Claude Code (para mantener estas reglas al día):
 
@@ -31,8 +32,8 @@ Documentación oficial de Claude Code (para mantener estas reglas al día):
 En este repo los **comentarios de código, las salidas de los scripts, los `reason` de
 los hooks y los nombres de los tests van en inglés**, con la forma de
 `docs/contributing/comments.md`, como dice también la regla global de
-`50-claude/CLAUDE.md` para todos los proyectos. Siguen en español: este archivo, `.claude/rules/`, `docs/tasks.md`, `docs/backlog.md` y el texto visible del
-panel. `.\tools\check.ps1` falla ante un comentario en español.
+`50-claude/CLAUDE.md` para todos los proyectos. Siguen en español este archivo y
+`.claude/rules/`. `.\tools\check.ps1` falla ante un comentario en español.
 
 ## Comandos
 

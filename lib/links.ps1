@@ -124,8 +124,8 @@ function Get-DotfilesLink {
 
 # The Claude Code layer's links come from 50-claude/links.json, which dotfiles-parrot's
 # lib/links.sh reads too: a new piece of the layer reaches both systems with one entry. Folders
-# (the skill, the panel, the tools) are linked whole, because their modules import each other by
-# relative path.
+# (the skill, the tools) are linked whole, because their files refer to each other by relative
+# path.
 function Get-ClaudeLayerLink {
 	param([Parameter(Mandatory)][string]$DotfilesRoot)
 	$map = [IO.File]::ReadAllText("$DotfilesRoot\50-claude\links.json", [Text.Encoding]::UTF8) | ConvertFrom-Json

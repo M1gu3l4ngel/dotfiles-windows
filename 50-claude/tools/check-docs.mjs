@@ -22,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-/** Left out in every repo: instructions for Claude Code and the task panel lists (Spanish only). */
+/** Left out in every repo: instructions for Claude Code and the task lists some repos keep (Spanish only). */
 export const DEFAULT_EXCLUDES = [".claude/", "docs/tasks.md", "docs/backlog.md"];
 
 /** The sections every README closes with, in this order, each linking to its file. */
