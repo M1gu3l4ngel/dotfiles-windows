@@ -10,6 +10,7 @@ Each file is linked to the same path under `~/.claude/` unless it says otherwise
 means it runs on Windows and Linux.
 
 - **`CLAUDE.md`**: universal rules: English-only repos, work folder, editing with Edit/Write, confirming before deleting, no private data in a public repo, interaction. It also includes the names the user gives to the agents, from the file Creaskar Office keeps in the home folder.
+- **`rules/global-close-at-the-root.md`**: global rule (Spanish): fix the cause everywhere it happens, remove what a change leaves unused, and open an issue for what has to wait. A repo with its own version leaves this file out the same way as `repo-defaults.md`; the `global-` prefix keeps that exclusion from matching the repo's own `close-at-the-root.md`.
 - **`rules/repo-conventions.md`**: global rule (Spanish, loaded in every project): what every repo has, and to report what is missing as a finding.
 - **`rules/repo-defaults.md`**: global rule (Spanish): how work is done in a repo with no rules of its own: commits and pushes, delegation, findings, tasks, formatting, names, pnpm, compaction. A repo that writes all of these in its `CLAUDE.md` or `.claude/rules/` leaves this file out, so no session loads two versions of a rule:
 

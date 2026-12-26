@@ -29,6 +29,11 @@
       "label": "Claude hook session-sync"
     },
     {
+      "source": "rules/global-close-at-the-root.md",
+      "target": "rules/global-close-at-the-root.md",
+      "label": "Claude rule global-close-at-the-root"
+    },
+    {
       "source": "rules/repo-conventions.md",
       "target": "rules/repo-conventions.md",
       "label": "Claude rule repo-conventions"

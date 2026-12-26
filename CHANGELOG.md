@@ -84,9 +84,10 @@ Notable changes to the project. The format follows
 
 ### Changed
 
-- The global `CLAUDE.md` asks to close everything at the root: fix the cause wherever it happens,
-  remove what a change leaves unused, and open an issue for what depends on something else.
-  `repo-defaults.md` no longer leaves everything but small fixes to the user.
+- A new global rule, `50-claude/rules/global-close-at-the-root.md`, asks to close everything at the
+  root: fix the cause wherever it happens, remove what a change leaves unused, and open an issue
+  for what depends on something else. A repo with its own version leaves it out with
+  `claudeMdExcludes`. `repo-defaults.md` no longer leaves everything but small fixes to the user.
 - The placeholder of `settings.template.json` is `REPLACE_WITH_HOME`, in English like the rest.
 - CI installs a fixed version of PSScriptAnalyzer.
 - The global `CLAUDE.md` keeps only what holds in any folder. How work is done in a repo with no

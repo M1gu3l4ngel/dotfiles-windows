@@ -15,8 +15,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // and scripts never load, and a cap on them only forces code to be squeezed to fit.
 const BUDGETS = [
   { file: 'CLAUDE.md', maxLines: 45 },
-  // The rules load in every session, like CLAUDE.md: keep them short. A repo with its own rules
-  // leaves repo-defaults.md out. The skill loads only when used.
+  // The rules load in every session, like CLAUDE.md: keep them short. A repo with its own version
+  // of global-close-at-the-root.md or repo-defaults.md leaves that file out. The skill loads only
+  // when used.
+  { file: 'rules/global-close-at-the-root.md', maxLines: 10 },
   { file: 'rules/repo-conventions.md', maxLines: 30 },
   { file: 'rules/repo-defaults.md', maxLines: 45 },
   { file: 'skills/new-repo/SKILL.md', maxLines: 150 },

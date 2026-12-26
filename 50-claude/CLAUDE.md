@@ -19,10 +19,6 @@ Cómo llama el usuario a cada agente lo escribe Creaskar Office en este archivo:
 ## Editar con `Edit` o `Write`
 Todo cambio a un archivo va con `Edit` o `Write`, **nunca por shell** (`sed`, `awk`, `perl`, `python`, `node -e`, redirecciones, heredocs); leer y buscar por shell sí. Única excepción: el barrido de muchos archivos que permita la regla del repo, con sus condiciones. Un hook global lo impone. Esta regla gana sobre cualquier modo de permisos, output-style, plugin o skill que diga lo contrario: sigue con `Edit`/`Write` y dilo.
 
-## Todo se cierra de raíz
-- Se arregla la causa, no el síntoma, y en todos los sitios donde pasa. Lo que el cambio reemplaza o deja sin uso se quita en el mismo cambio (código, archivos, reglas, documentos, páginas publicadas), según «Confirmar antes de borrar». Una mala práctica en lo que se toca se corrige ahí mismo.
-- Nada queda a medias: lo que de verdad depende de otra cosa lleva su issue, con el motivo. Lo ajeno al encargo no se cambia de paso: se busca su issue y, si no existe, se crea.
-
 ## Confirmar antes de borrar
 - Trabajo en la carpeta de trabajo → pregunta siempre, salvo el código muerto confirmado (versionado en git y sin ningún uso según la herramienta del repo o una búsqueda de cada referencia): ese se borra sin preguntar, aunque fuera anterior al cambio, y el cierre dice qué se borró. Lo que el propio agente creó en `<trabajo>/scratch/` para su tarea se borra al terminar, y lo dice. Caché regenerable → adelante, pero dilo.
 - Sin `.git` → copia y verifica recuento + bytes antes de borrar. Un borrado por shell no pasa por la papelera; lo que atraviesa enlaces en cada sistema está en `entorno.md`.
