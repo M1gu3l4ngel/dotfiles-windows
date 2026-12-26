@@ -23,6 +23,8 @@ import { fileURLToPath } from "node:url";
 // no CI.
 const NO_RUN_GRACE_MS = 2 * 60 * 1000;
 const MAX_BLOCKS = 3;
+// gh asks every 3 seconds by default, and every session of the account shares one API quota.
+const WATCH_COMMAND = "`gh run watch <id> -R <repo> --exit-status --interval 60`";
 
 /**
  * @typedef {{ repo: string; sha: string; pushedAt: number }} Push
@@ -194,7 +196,7 @@ function recordPushes(input) {
 		JSON.stringify({
 			hookSpecificOutput: {
 				hookEventName: "PostToolUse",
-				additionalContext: `Pushed ${names}. Follow its CI now with \`gh run watch <id> -R <repo> --exit-status\` until it is green; a red run is fixed before any other work. The turn cannot end while it runs or is red.`,
+				additionalContext: `Pushed ${names}. Follow its CI now with ${WATCH_COMMAND} until it is green; a red run is fixed before any other work. The turn cannot end while it runs or is red.`,
 			},
 		}),
 	);
@@ -224,7 +226,7 @@ function checkPushes(input) {
 	process.stdout.write(
 		JSON.stringify({
 			decision: "block",
-			reason: `A push is not finished until its CI is green.\n${lines.join("\n")}\nUse \`gh run watch <id> -R <repo> --exit-status\`, and \`gh run view <id> -R <repo> --log-failed\` for a red one.`,
+			reason: `A push is not finished until its CI is green.\n${lines.join("\n")}\nUse ${WATCH_COMMAND}, and \`gh run view <id> -R <repo> --log-failed\` for a red one.`,
 		}),
 	);
 }

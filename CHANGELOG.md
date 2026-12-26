@@ -27,7 +27,10 @@ Notable changes to the project. The format follows
 - `follow-ci.mjs` follows a push of a branch whose name ends in `-n`, and stops waiting for a run
   after two minutes instead of five.
 - `follow-ci.mjs` lets a red commit go once a later run of its workflow on that branch is green: it
-  kept asking to fix a commit that the next one had already fixed.
+  kept asking to fix a commit that the next one had already fixed. It asks to watch a run every 60
+  seconds, not every 3, which spent the account's API quota.
+- `session-sync.mjs` leaves alone a repo that writes its own rules (its settings leave out
+  `repo-defaults.md`) and only updates its brain, and says nothing of a branch with no remote one.
 - `tools/check.ps1` looks for the private hygiene patterns in `.claude/` too, and finds their list
   from a linked worktree.
 - `githooks/post-merge` no longer runs `install.ps1` in a linked worktree: a merge there pointed

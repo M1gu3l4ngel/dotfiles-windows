@@ -7,9 +7,12 @@
 // Agents read from disk, never from GitHub, and nothing else pulls: the sync PRs merged into the
 // brain left its local copy behind without anyone noticing. A fast-forward of a clean tree cannot
 // lose work; anything else is only reported, for the session to settle before it starts.
+//
+// What it does with the repo follows ~/.claude/rules/repo-defaults.md, so a repo that leaves that
+// file out, because it writes its own rules, only gets its brain updated.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,6 +45,21 @@ export function findBrainDir(projectDir) {
 }
 
 /**
+ * Whether a project writes its own way of working: its settings leave repo-defaults.md out.
+ * @param {string} projectDir
+ */
+export function hasOwnRules(projectDir) {
+	return ["settings.json", "settings.local.json"].some((file) => {
+		try {
+			const settings = JSON.parse(readFileSync(path.join(projectDir, ".claude", file), "utf8"));
+			return settings.claudeMdExcludes.some((/** @type {string} */ glob) => glob.endsWith("repo-defaults.md"));
+		} catch {
+			return false;
+		}
+	});
+}
+
+/**
  * The workflows whose last finished run failed, from `gh run list` rows (newest first).
  * @param {{ workflowName: string, status: string, conclusion: string, url: string }[]} runs
  */
@@ -60,14 +78,17 @@ const run = (cwd, command, args) =>
 	execFileSync(command, args, { cwd, encoding: "utf8", timeout: 20_000, stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 /**
- * Brings one clone to its remote's commit when nothing can be lost, and says what it did.
+ * Brings one clone to its remote's commit when nothing can be lost, and says what it did. Null when
+ * there is nothing to compare: a branch that follows no remote one, or a failure, which it reports.
  * @param {string} label @param {string} dir @param {string[]} lines
  * @returns {{ ahead: number, branch: string } | null}
  */
 function syncClone(label, dir, lines) {
 	try {
+		const branch = run(dir, "git", ["branch", "--show-current"]);
+		const upstream = branch && run(dir, "git", ["for-each-ref", "--format=%(upstream)", `refs/heads/${branch}`]);
+		if (!upstream) return null;
 		run(dir, "git", ["fetch", "--quiet", "origin"]);
-		const branch = run(dir, "git", ["rev-parse", "--abbrev-ref", "HEAD"]);
 		const [ahead, behind] = run(dir, "git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]).split(/\s+/).map(Number);
 		const dirty = run(dir, "git", ["status", "--porcelain"]) !== "";
 		const action = decideSync({ behind, ahead, dirty });
@@ -106,7 +127,7 @@ function main() {
 	const projectDir = process.env.CLAUDE_PROJECT_DIR ?? process.cwd();
 	/** @type {string[]} */
 	const lines = [];
-	if (existsSync(path.join(projectDir, ".git"))) {
+	if (existsSync(path.join(projectDir, ".git")) && !hasOwnRules(projectDir)) {
 		const repo = syncClone("Repo", projectDir, lines);
 		if (repo && repo.ahead >= PUSH_DUE_AT)
 			lines.push(`${RED}Repo (${repo.branch}): ${repo.ahead} commits not pushed; the push is due (groups of 15 to 20).${RESET}`);
