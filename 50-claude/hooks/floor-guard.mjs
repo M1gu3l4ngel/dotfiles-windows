@@ -93,7 +93,7 @@ const LOOP = String.raw`\bfor(?:each)?\s*\(?\s*\$?\w+\s+in\b`;
  * `--file`, before or after, gives the pattern instead.
  */
 const SEARCH_PROGRAM = String.raw`(?<=(?:^|(?<![\\\x60])[\n;|&(])[ \t]*(?:git[ \t]+)?)(?:[efz]?grep|rg)`;
-const SEARCH_OPTION = String.raw`-(?:[abchHiIlLnopqrRsSuUvwxzEFP]*[ABCm][ \t]*\d+|[abchHiIlLnopqrRsSuUvwxzEFP]+|\d+|-(?:line-number|ignore-case|recursive|files-with-matches|count|word-regexp|fixed-strings|only-matching|hidden|no-heading|(?:color|include|exclude|exclude-dir|glob)=[^\s"']+))`;
+const SEARCH_OPTION = String.raw`-(?:[abchHiIlLnopqrRsSuUvwxzEFP]*[ABCm][ \t]*\d+|[abchHiIlLnopqrRsSuUvwxzEFP]+|\d+|-(?:line-number|ignore-case|recursive|files-with-matches|count|word-regexp|fixed-strings|only-matching|hidden|no-heading|(?:color|include|exclude|exclude-dir|glob)=(?:[^\s"']+|"[^"$\x60]*"|'[^']*')))`;
 const PATTERN_ELSEWHERE = String.raw`(?:[^\n\\\x60]|[\\\x60][\s\S])*?\s["'\\]?-(?:[a-zA-Z0-9]*[ef]|-(?:reg|fi))`;
 const SEARCH_PATTERN = new RegExp(
 	String.raw`(${SEARCH_PROGRAM}(?:[ \t]+${SEARCH_OPTION})*)[ \t]+(?:"(?:[^"\\$\x60]|\\.)*"|'[^']*')(?=[ \t]+[^\s|;&>])(?!${PATTERN_ELSEWHERE})`,
@@ -113,7 +113,8 @@ const LOADS_ENV = String.raw`(?:(?:^|[\s({])(?:source|\.)(?=\s)|--env-file(?:-if
 const PRINTS_ENV = /^[\s({]*(?:env|printenv(?:\s+\w+)?|export\s+-p|declare\s+-x|set|(?:Get-ChildItem|gci|dir|ls)\s+env:\S*)[\s)}]*$/i;
 /** `echo $DATABASE_URL`; `${KEY:+set}` and `${#KEY}` only say whether it is there. */
 const PRINTS_SECRET_VARIABLE = /\b(?:echo|printf)\b.*\$(?:\{\w*(?:KEY|TOKEN|SECRET|PASS|_URL|DSN)\w*(?!\w|:?\+)|\w*(?:KEY|TOKEN|SECRET|PASS|_URL|DSN))/;
-const RUNS_PRINT_ENV =String.raw`\s(?:env|printenv)(?=\s|$)|\s-(?:p|pe|-print)\s[^\n]*?process\.env|console\.\w+\(\s*(?:JSON\.stringify\(\s*)?process\.env`;
+const KEEPS_TOKEN = /^\s*(?:export\s+|\$env:)\w+\s*=\s*["']?\$?\(\s*gh(?:\.exe)?\s+auth\s+token\b/i;
+const RUNS_PRINT_ENV = String.raw`\s(?:env|printenv)(?=\s|$)|\s-(?:p|pe|-print)\s[^\n]*?process\.env|console\.\w+\(\s*(?:JSON\.stringify\(\s*)?process\.env`;
 /** What an option leaves out of a copy or a list is not read; `-ErrorAction` takes a value. */
 const EXCLUSION = /\s(?:--exclude(?:-dir)?[= ]|\/X[FD]\s+|(?:-not|!)\s+-\w+\s+|-(?:ErrorAction|EA)\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi;
 /** Options that mean it only in one program: what `zip` leaves out, and the key `ssh` signs in with. */
@@ -127,7 +128,7 @@ const CHANGE_FOLDER = /^[\s({]*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(
 
 const SECRET_REASON = "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent. Do not wait: `.env.example` has the names, `test -f` says whether a file exists, and `--env-file` or `source` loads it to run something. If the value matters, go on with the rest and report it.";
 const TOKEN_REASON = "it prints a key or a session token: the user reads it, never the agent. To hand a token to a program, `GH_TOKEN=$(gh auth token) <command>` passes.";
-const RETRY ="Do not wait for the user: repeat the command, one at a time and shorter.";
+const RETRY = "Do not wait for the user: repeat the command, one at a time and shorter.";
 const SEARCH_REASON = "`grep -r` over the whole home or `~/.claude` also prints the hidden session files: use `rg`, which skips them, or name a subfolder.";
 
 /** @type {FloorRule[]} */
@@ -282,12 +283,12 @@ function isReadByInlineCode(command, secret) {
 }
 
 /**
- * Whether a command prints the variables of a `.env` after loading it.
+ * Whether a command prints its variables after loading a `.env` or keeping a session token in one.
  * @param {string[]} steps
  * @param {string} secret The pattern of a secret's path.
  */
 function isLoadedAndPrinted(steps, secret) {
-	const loaded = steps.findIndex((step) => hasInOrder(step, LOADS_ENV, secret));
+	const loaded = steps.findIndex((step) => KEEPS_TOKEN.test(step) || hasInOrder(step, LOADS_ENV, secret));
 	if (loaded === -1) return false;
 	return (
 		steps.slice(loaded + 1).some((step) => PRINTS_ENV.test(step) || PRINTS_SECRET_VARIABLE.test(step)) ||
@@ -338,65 +339,85 @@ function isHiddenHomeSearch(step) {
 
 /** A path that starts at a drive, the home or a variable; any other hangs from the current folder. */
 const FULL_PATH = /^(?:[~$%/\\]|[a-z]:)/i;
-/** A path in a command, quotes and all, but not an option. */
-const RELATIVE_WORD = /(?<=\s)(["']?)(?![-~$%/\\]|[a-z]:)([\w.][^\s"'|;&<>(){}]*)\1(?=[\s)]|$)/gi;
+/** A path in a command, quoted or not, but not an option; a quoted pattern of a search is not one. */
+const PATH_WORD = /(?<=\s)(?:"([^"|;()^[\]\n]+)"|'([^'|;()^[\]\n]+)'|((?:\$\{\w+\})?(?!-)[^\s"'|;&<>(){}]+))(?=[\s)]|$)/g;
 
 /**
- * The folder after a `cd`, written whole when the one before is known.
- * @param {string} folder @param {string} change What the `cd` names.
+ * A path as the shell follows it from a folder: whole, and without its `..`.
+ * @param {string} folder Empty when no `cd` said it.
+ * @param {string} name
  */
-function enterFolder(folder, change) {
-	const target = change.replace(/["']/g, "").replace(/[\\/]+$/, "");
-	return folder === "" || FULL_PATH.test(target) ? target : `${folder}/${target.replace(/^\.[\\/]/, "")}`;
+function resolvePath(folder, name) {
+	const whole = folder === "" || FULL_PATH.test(name) ? name : `${folder}/${name}`;
+	// The `\` of `Application\ Support` or of a pattern (`.*\.env`) separates nothing.
+	const resolved = path.posix.normalize(whole.replace(/(?<=[\w.~}%:])\\(?! )/g, "/"));
+	return resolved.length > 1 ? resolved.replace(/\/$/, "") : resolved;
 }
 
 /**
  * A pipeline with the paths that are secret from its folder written whole: after
  * `cd ~/.config/Code`, `cp -r Backups x` does not say whose `Backups` it is, and in a project that
  * name is nobody's secret.
- * @param {string} pipeline @param {string} folder @param {RegExp} isSecret
+ * @param {string} pipeline @param {string} folder @param {(path: string) => boolean} isSecret
  */
 function writeSecretPaths(pipeline, folder, isSecret) {
-	return pipeline.trim().replace(RELATIVE_WORD, (text, _quote, word) => {
-		const whole = word === "." ? `"${folder}"` : `"${folder}/${word.replace(/^\.[\\/]/, "")}"`;
-		return isSecret.test(` ${whole}`) ? whole : text;
+	return pipeline.trim().replace(PATH_WORD, (text, double, single, bare) => {
+		const name = double ?? single ?? bare;
+		const isWhole = folder === "" || FULL_PATH.test(name);
+		if (isWhole && !/[\\/]\.{0,2}[\\/]/.test(name)) return text;
+		const whole = `"${resolvePath(folder, name)}"`;
+		return isSecret(whole) ? whole : text;
 	});
 }
 
 /**
- * Whether a command takes a secret out in more than one step, from inside its folder after a `cd`,
- * or in a loop over its files. The readers that name the secret are a rule of their own.
+ * Why a command is denied when it takes a secret out in more than one step, from inside its folder
+ * after a `cd`, or in a loop over its files; or when it searches the whole home from inside it. The
+ * readers that name the secret are a rule of their own.
  * @param {string} command
  * @param {string} secret The pattern of a secret's path.
+ * @returns {string | null}
  */
-function hasIndirectSecretRead(command, secret) {
+function findIndirectReason(command, secret) {
 	const isSecretFolder = new RegExp(secret, "i");
-	const isSecretOrWhole = new RegExp(`${secret}|${WHOLE_FOLDER}`, "i");
+	const watched = new RegExp(`${secret}|${WHOLE_FOLDER}|${HOME_FOLDER}`, "i");
+	// A long script repeats its paths, and most of its lines could take nothing out.
+	/** @type {Map<string, boolean>} */
+	const judged = new Map();
+	const isWatched = (/** @type {string} */ whole) => {
+		const known = judged.get(whole) ?? watched.test(` ${whole}`);
+		judged.set(whole, known);
+		return known;
+	};
+	const canTake = new RegExp(String.raw`${TAKER}|${PACKER}|${LISTER}|\b(?:ln|curl|wget|irm|iwr|Invoke-\w+|gh|git)\s|<`, "i");
 	const startsTaking = new RegExp(String.raw`^[\s({]*(?:${TAKER}|${PACKER})`, "i");
-	return splitBothWays(command, PIPELINE_END).some((pipelines) => {
+	let searchReason = null;
+	for (const pipelines of splitBothWays(command, PIPELINE_END)) {
 		let folder = "";
 		let isLooping = false;
-		return pipelines.some((pipeline) => {
-			if (isLooping && hasInOrder(pipeline, TAKER, String.raw`\$`)) return true;
+		for (const pipeline of pipelines) {
+			if (isLooping && hasInOrder(pipeline, TAKER, String.raw`\$`)) return SECRET_REASON;
 			if (/^\s*done\b/.test(pipeline)) isLooping = false;
 			if (hasInOrder(pipeline, String.raw`^\s*for\s+\w+\s+in\b`, secret)) isLooping = true;
 			const target = CHANGE_FOLDER.exec(pipeline)?.[1]?.trim();
 			if (target !== undefined) {
-				folder = enterFolder(folder, target);
-				return false;
+				folder = resolvePath(folder, target.replace(/["']/g, ""));
+				continue;
 			}
 			if (isSecretFolder.test(folder)) {
-				if (startsTaking.test(pipeline) || hasInOrder(pipeline, LISTER, OPENS_LISTED)) return true;
-				if (hasInOrder(pipeline, LISTER, RUNS_ON_LISTED, TAKER)) return true;
+				if (startsTaking.test(pipeline) || hasInOrder(pipeline, LISTER, OPENS_LISTED)) return SECRET_REASON;
+				if (hasInOrder(pipeline, LISTER, RUNS_ON_LISTED, TAKER)) return SECRET_REASON;
+			} else if (canTake.test(pipeline)) {
+				const whole = writeSecretPaths(pipeline, folder, isWatched);
+				if (whole !== pipeline.trim()) {
+					if (whole.split("|").some((step) => hasInOrder(step, READER, secret)) || isIndirectSecretRead(whole, secret)) return SECRET_REASON;
+					if (isHiddenHomeSearch(whole)) searchReason = SEARCH_REASON;
+				}
 			}
-			if (FULL_PATH.test(folder) && !isSecretFolder.test(folder)) {
-				const whole = writeSecretPaths(pipeline, folder, isSecretOrWhole);
-				const isChanged = whole !== pipeline.trim();
-				if (isChanged && (whole.split("|").some((step) => hasInOrder(step, READER, secret)) || isIndirectSecretRead(whole, secret))) return true;
-			}
-			return isIndirectSecretRead(pipeline, secret);
-		});
-	});
+			if (isIndirectSecretRead(pipeline, secret)) return SECRET_REASON;
+		}
+	}
+	return searchReason;
 }
 
 /**
@@ -425,10 +446,10 @@ function judge(command, deniedFolders) {
 	if (rule) return rule;
 	const isRead =
 		quotedSteps.some((step) => hasInOrder(step.trim(), READER, secret)) ||
-		hasIndirectSecretRead(command, secret) ||
 		isLoadedAndPrinted(quotedSteps, secret) ||
 		isReadByInlineCode(command, secret);
-	if (isRead) return { reason: SECRET_REASON };
+	const reason = isRead ? SECRET_REASON : findIndirectReason(command, secret);
+	if (reason) return { reason };
 	return quotedSteps.some(isHiddenHomeSearch) ? { reason: SEARCH_REASON } : null;
 }
 
