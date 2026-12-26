@@ -6,20 +6,18 @@ para siempre en el historial.
 ## Datos personales y de empresa
 
 - Nunca incluir datos que identifiquen a una persona o máquina: usuario local,
-  correo personal, **correo corporativo** (`@REDACTED.com`), IPs reales,
+  correo personal, **correo corporativo**, IPs reales,
   hostnames, IDs o tenants de Azure, endpoints de Fabric/OneLake, fingerprints o
   IDs de claves, nombres de clientes.
 - Usar placeholders (`<TU_FINGERPRINT>`, `<usuario>`) o valores en tiempo de
   ejecución (`$env:USERPROFILE`, `[Environment]::GetFolderPath(...)`).
-- Los commits se firman con GPG y usan el **email noreply** de GitHub, no el
-  personal. Ver `docs/gpg-signing.md`.
 
 ## Ojo con 30-vscode/vscode/settings.json
 
 Varias extensiones (mssql, generadores de commits, etc.) escriben conexiones y
 **API keys dentro de `30-vscode/vscode/settings.json`**, que sí se versiona. Antes de
 commitear, revisar ese archivo en busca de `mssql.connections`, `*.apiKey`,
-tokens y correos. Ya se filtraron datos de la empresa y una API key por esto.
+tokens y correos.
 
 ## Descargas externas
 

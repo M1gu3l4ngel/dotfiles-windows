@@ -30,8 +30,3 @@ paths:
 
 - El código debe pasar **PSScriptAnalyzer** sin avisos (lo corre `tools/check.ps1`
   y el CI). Formatear con el formateador de PowerShell antes de commitear.
-
-## Descargas
-
-- Lo que no venga de winget se descarga en versión fija y se verifica con
-  **SHA-256** antes de usarse (ver la tabla `$NerdFonts` de `bootstrap.ps1`).

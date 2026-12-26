@@ -56,12 +56,12 @@ people and for Claude Code, which loads them automatically.
 | File | What it defines |
 |---|---|
 | `security.md` | Personal and company data, secrets, verified downloads |
-| `git.md` | Commits, format, signing, noreply email |
-| `file-edits.md` | Editing with Edit/Write, protected files |
+| `git.md` | Checks before a commit, version tags, identity |
+| `protected-files.md` | Files that need permission to change |
 | `powershell.md` | PowerShell conventions |
-| `documentation.md` | Documentation style and the English-only rule |
+| `documentation.md` | How the setup is documented |
 | `environment.md` | Disks, Developer Mode, symlinks, WSL |
-| `task-tracking.md` | Pending work as GitHub issues, one per task, with no private data |
+| `task-tracking.md` | How this repo's public issues are written |
 
 ## Commits and pull requests
 
