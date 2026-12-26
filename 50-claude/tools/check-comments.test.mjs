@@ -98,7 +98,7 @@ describe("extractComments", () => {
 	it("reads HTML and CSS comments inside a page", () => {
 		const html = [
 			"<!--",
-			"  Página del panel: las tareas del repo.",
+			"  Página de la guía: los pasos del repo.",
 			"-->",
 			"<style>",
 			"/* Barra superior y el contenido de la página. */",

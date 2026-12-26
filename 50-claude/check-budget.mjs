@@ -12,8 +12,7 @@ import { dirname, join } from 'node:path';
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 // Only files that load into context are capped: they cost tokens and dilute instructions. Hooks
-// and scripts never load, and a cap on them only forced code to be squeezed to fit (Core #540,
-// dropped in Core #549).
+// and scripts never load, and a cap on them only forces code to be squeezed to fit.
 const BUDGETS = [
   { file: 'CLAUDE.md', maxLines: 45 },
   // The rules load in every session, like CLAUDE.md: keep them short. A repo with its own rules
