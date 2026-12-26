@@ -2,8 +2,9 @@
 // @ts-check
 // Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: the hooks
 // and deny/ask rules it lacks, the guard hooks' onFailure and matcher, the template's
-// attribution and its lock on the mode that skips permissions. It also takes out the hooks of ~/.claude whose file is gone, such as one this layer
-// stopped shipping, and the secret rules the template replaced.
+// attribution and its lock on the mode that skips permissions. It also takes out the hooks of
+// ~/.claude whose file is gone, such as one this layer stopped shipping, and the secret rules the
+// template replaced.
 //
 // Claude Code only runs a hook registered in that file, and it is local (it holds the user's home
 // and whatever Claude Code writes on each machine), so it is merged, never linked. One script for
