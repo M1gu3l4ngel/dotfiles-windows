@@ -46,6 +46,8 @@ Notable changes to the project. The format follows
 
 ### Added
 
+- `settings.template.json` turns off `bypassPermissions`, the mode that skips the permission checks,
+  and `install-settings.mjs` sets it on every machine and reports it with `--check`.
 - `check-docs.mjs` checks the README's header (centered logo with a dark version, no `#` title,
   a `---` rule, links in the order of the sections) and its closing (Contributing, Security and
   License last, each linking to its file).

@@ -32,7 +32,7 @@ means it runs on Windows and Linux.
 - **`tools/`**: shared scripts any repo or installer runs with `node`, each with its tests.
   - **`check-comments.mjs`** fails on a Spanish code comment and prints its exemptions; a repo configures it with `.claude/comments.json` ([comments](../docs/contributing/comments.md#the-check-in-any-repo)). Portable.
   - **`check-docs.mjs`** fails on a translated copy (`X.es.md`), a language selector, a broken link or anchor, or a table row over 120 characters. It leaves out every `CLAUDE.md` and `.claude/`; a repo adds its own with `--exclude`. Portable.
-  - **`install-settings.mjs`** creates `~/.claude/settings.json` from the template, or adds the hooks and `deny`/`ask` rules it lacks, gives the guard hooks the template's `onFailure` and matcher, and takes out the hooks of `~/.claude` whose file is gone and the secret rules the template replaced, with a dated backup; `--check` only reports, and `--uninstall` only takes out what the removed links served. The installer of each system calls it (`install.ps1` here, `install.sh` in dotfiles-parrot). Portable.
+  - **`install-settings.mjs`** creates `~/.claude/settings.json` from the template, or adds the hooks and `deny`/`ask` rules it lacks, gives the guard hooks the template's `onFailure` and matcher, turns off the mode that skips permissions, and takes out the hooks of `~/.claude` whose file is gone and the secret rules the template replaced, with a dated backup; `--check` only reports, and `--uninstall` only takes out what the removed links served. The installer of each system calls it (`install.ps1` here, `install.sh` in dotfiles-parrot). Portable.
 - **`entorno.template.md`** (a template, not linked): the sections of the local `~/.claude/entorno.md` (Spanish, like `CLAUDE.md`), valid on Windows and Linux, with no data from any machine.
 
 ## What is NOT versioned (stays local, per machine)
@@ -72,9 +72,11 @@ layer is the same on every machine:
     - To undo the failure mode, take `"onFailure": "block"` out of the two guards
       in `~/.claude/settings.json` (or restore the `.pre-dotfiles.bak` the
       installer left), and out of the template, or the next install puts it back.
-    - Optional (more reliable on Windows): also add **absolute** paths to your
-      secrets, for example `Read(//d/Dev/security-keys/**)`, next to the generic `**/`
-      patterns.
+    - `disableBypassPermissionsMode` is set to `"disable"` even where a machine
+      changed it: it turns off `bypassPermissions`, the mode that skips the
+      permission checks
+      ([settings](https://code.claude.com/docs/en/settings-reference#permissions-disablebypasspermissionsmode)).
+      Auto mode is another one and stays on.
 3. **Check.** A mode that changes nothing reports the links and the settings
    (`.\install.ps1 -Check` here). The settings part is the same command on any
    system:

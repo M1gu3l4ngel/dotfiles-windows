@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
 // Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: the hooks
-// and deny/ask rules it lacks, the guard hooks' onFailure and matcher, and the template's
-// attribution. It also takes out the hooks of ~/.claude whose file is gone, such as one this layer
+// and deny/ask rules it lacks, the guard hooks' onFailure and matcher, the template's
+// attribution and its lock on the mode that skips permissions. It also takes out the hooks of ~/.claude whose file is gone, such as one this layer
 // stopped shipping, and the secret rules the template replaced.
 //
 // Claude Code only runs a hook registered in that file, and it is local (it holds the user's home
@@ -242,6 +242,21 @@ export function applyAttribution(settings, template) {
 	return ["attribution"];
 }
 
+/**
+ * Sets the template's lock on the mode that skips every permission check, when the machine lacks it
+ * or changed it. Returns what it set.
+ *
+ * @param {any} settings Changed in place.
+ * @param {any} template
+ * @returns {string[]}
+ */
+export function applyBypassLock(settings, template) {
+	const lock = template.permissions?.disableBypassPermissionsMode;
+	if (lock === undefined || settings.permissions?.disableBypassPermissionsMode === lock) return [];
+	settings.permissions = { ...settings.permissions, disableBypassPermissionsMode: lock };
+	return ["disableBypassPermissionsMode"];
+}
+
 /** A sortable local timestamp for the backup name, like 20261125121954. */
 function timestamp() {
 	const d = new Date();
@@ -309,7 +324,8 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 	const replaced = removeReplacedRules(settings);
 	const rules = addMissingPermissions(settings, template);
 	const attribution = applyAttribution(settings, template);
-	const changes = [dead, hooks, guards, replaced, rules, attribution].flat().length;
+	const lock = applyBypassLock(settings, template);
+	const changes = [dead, hooks, guards, replaced, rules, attribution, lock].flat().length;
 
 	if (check) {
 		return {
@@ -333,13 +349,16 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 				attribution.length === 0
 					? "ok          no attribution lines in commits and PRs"
 					: "MISSING     attribution differs from the template",
+				lock.length === 0
+					? "ok          the mode that skips permissions is off"
+					: "MISSING     disableBypassPermissionsMode: the mode that skips permissions is on",
 			],
 		};
 	}
 	if (changes === 0) {
 		return {
 			ok: true,
-			lines: ["Already has the template's hooks, guard settings, rules and attribution - skip"],
+			lines: ["Already has the template's hooks, guard settings, rules, attribution and bypass lock - skip"],
 		};
 	}
 
@@ -353,6 +372,7 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 			...(replaced.length > 0 ? [`Old rules removed: ${replaced.join(", ")}`] : []),
 			...(rules.length > 0 ? [`Rules added: ${rules.join(", ")}`] : []),
 			...(attribution.length > 0 ? ["Attribution set: no lines in commits and PRs"] : []),
+			...(lock.length > 0 ? ["Mode that skips permissions turned off"] : []),
 			`Backup of the previous file: ${backup}`,
 		],
 	};

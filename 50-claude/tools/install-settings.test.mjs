@@ -12,6 +12,7 @@ import {
 	addMissingHooks,
 	addMissingPermissions,
 	applyAttribution,
+	applyBypassLock,
 	installSettings,
 	removeDeadHooks,
 	removeReplacedRules,
@@ -200,6 +201,34 @@ test("runs from the command line also through a link, as ~/.claude/tools is", ()
 			templatePath,
 		]);
 	assert.throws(run, (/** @type {any} */ error) => error.status === 1 && /MISSING/.test(String(error.stdout)));
+});
+
+test("the template turns off the mode that skips permissions, also where a machine changed it", () => {
+	const shipped = JSON.parse(readFileSync(new URL("../settings.template.json", import.meta.url), "utf8"));
+	assert.equal(shipped.permissions.disableBypassPermissionsMode, "disable");
+	for (const permissions of [undefined, { deny: ["own"] }, { deny: ["own"], disableBypassPermissionsMode: "other" }]) {
+		const settings = { permissions };
+		assert.deepEqual(applyBypassLock(settings, shipped), ["disableBypassPermissionsMode"]);
+		assert.deepEqual(settings.permissions, { ...permissions, disableBypassPermissionsMode: "disable" });
+		assert.deepEqual(applyBypassLock(settings, shipped), []);
+	}
+	assert.deepEqual(applyBypassLock({}, template), []);
+});
+
+test("--check reports a machine without the bypass lock, and the install sets it", () => {
+	const folder = mkdtempSync(path.join(dir, "lock-"));
+	const settingsPath = path.join(folder, "settings.json");
+	const lockedTemplate = path.join(folder, "template.json");
+	writeFileSync(lockedTemplate, JSON.stringify({ permissions: { disableBypassPermissionsMode: "disable" } }));
+	writeFileSync(settingsPath, JSON.stringify({ model: "mine" }));
+	const options = { settingsPath, templatePath: lockedTemplate, home: "/home/x" };
+
+	const checked = installSettings({ ...options, check: true });
+	assert.equal(checked.ok, false);
+	assert.match(checked.lines.join("\n"), /MISSING +disableBypassPermissionsMode/);
+	installSettings(options);
+	assert.equal(JSON.parse(readFileSync(settingsPath, "utf8")).permissions.disableBypassPermissionsMode, "disable");
+	assert.equal(installSettings({ ...options, check: true }).ok, true);
 });
 
 test("every secret rule of the template holds outside the session's folder", () => {
