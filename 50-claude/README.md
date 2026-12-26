@@ -30,6 +30,8 @@ means it runs on Windows and Linux.
 - **`check-budget.mjs`** (a script, not linked): counts the lines of what loads into a session's context (`CLAUDE.md`, the rules and the skill) and fails if they exceed their budget. Hooks and scripts never load, so they have no cap. Run by `tools/check.ps1` and CI; on its own, `node 50-claude/check-budget.mjs`. Portable.
 - **`links.json`** (data, not linked): the layer's links, with `source` relative to `50-claude/`, `target` relative to `~/.claude/`, and a `label`. `lib/links.ps1` here and `lib/links.sh` in dotfiles-parrot read it, so a new piece reaches both systems with one entry.
 - **`tools/`**: shared scripts any repo or installer runs with `node`, each with its tests.
+  - **`command-guard.mjs`** runs both command guards: it reads the command, denies what the guard
+    finds, logs it and answers in time. Each guard only says which rule a command breaks.
   - **`guard-log.mjs`** keeps the log of `floor-guard.mjs` and `block-shell-edits.mjs`, so a wrong
     denial or a guard that fails can be found and repaired: one JSON line in
     `~/.claude/guard-log.jsonl` per event, with `at`, `session`, `dir`, `hook`, `kind` (`denied` or

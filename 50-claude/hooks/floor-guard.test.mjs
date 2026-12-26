@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { decideFloor, findFloorRule, listDeniedFolders } from "./floor-guard.mjs";
+import { findFloorRule, findMachineRule, listDeniedFolders } from "./floor-guard.mjs";
 
 /** @param {string} command */
 const decide = (command) => (findFloorRule(command) ? "deny" : "allow");
@@ -663,21 +663,14 @@ test("lets a search look for the text `.env`, and denies searching in the file",
 	);
 });
 
-test("reads the denied folders from the settings file, and denies when it is broken", (t) => {
+test("reads the denied folders from the settings file, and throws when it is broken", (t) => {
 	const dir = mkdtempSync(path.join(tmpdir(), "floor-guard-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const settingsPath = path.join(dir, "settings.json");
-	const raw = JSON.stringify({ tool_input: { command: "cat /x/vault/a" } });
-	assert.equal(decideFloor(raw, settingsPath), null);
+	const command = "cat /x/vault/a";
+	assert.equal(findMachineRule(command, settingsPath), null);
 	writeFileSync(settingsPath, JSON.stringify({ permissions: { deny: ["Read(//**/vault/**)"] } }));
-	assert.equal(decideFloor(raw, settingsPath)?.decision, "deny");
+	assert.equal(findMachineRule(command, settingsPath)?.name, "secret-read");
 	writeFileSync(settingsPath, "{");
-	assert.equal(decideFloor(raw, settingsPath)?.decision, "deny");
-});
-
-test("denies when the input cannot be read, says how to go on, and passes a tool without a command", () => {
-	assert.equal(decideFloor("not json")?.decision, "deny");
-	assert.match(decideFloor("not json")?.reason ?? "", /repeat the command/);
-	assert.equal(decideFloor(JSON.stringify({ tool_input: {} })), null);
-	assert.equal(decideFloor(JSON.stringify({ tool_input: { command: "git push -f" } }))?.decision, "deny");
+	assert.throws(() => findMachineRule(command, settingsPath), SyntaxError);
 });

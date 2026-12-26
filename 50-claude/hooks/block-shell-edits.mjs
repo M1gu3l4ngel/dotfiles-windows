@@ -10,8 +10,7 @@
 // the rule protects working files, not a command's output. Running a script already written with
 // Write (`node scratchpad/sweep.mjs`) passes too. Runs the same on Windows and Linux.
 
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { runCommandGuard } from "../tools/command-guard.mjs";
 
 const TEMP_TARGET =
 	/^(\/dev\/null|\$null|nul)$|\$\{?(env:)?(TEMP|TMP|TMPDIR)\b|(^|[\\/])(tmp|temp)[\\/]|scratchpad|[\\/]dev[\\/]scratch[\\/]/i;
@@ -72,61 +71,14 @@ export function findViolation(command) {
 	return null;
 }
 
-/**
- * Denies the command. It never asks, since an agent that asks waits for the user.
- * @param {string} reason
- */
-function writeDenial(reason) {
-	process.stdout.write(
-		JSON.stringify({
-			hookSpecificOutput: {
-				hookEventName: "PreToolUse",
-				permissionDecision: "deny",
-				permissionDecisionReason: reason,
-			},
-		}),
+await runCommandGuard(import.meta.url, (command) => {
+	const violation = findViolation(command);
+	return (
+		violation && {
+			name: violation.name,
+			reason:
+				`${violation.detail}. Files are changed with Edit or Write (see ~/.claude/CLAUDE.md). If the output ` +
+				"is a log, write it to the scratchpad, the work folder's scratch or $TEMP.",
+		}
 	);
-}
-
-const RETRY = "Do not wait for the user: repeat the command, one at a time and shorter.";
-// The template gives this hook `"onFailure": "block"` with a 10 s timeout, which would stop the call
-// without saying how to go on. Its test shortens the wait.
-const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) || 8000;
-
-// Run as the hook, not when a test imports it; by real path, since `~/.claude/hooks` links here.
-const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
-	let input = "";
-	/** @param {{ rule?: string, error?: unknown }} answer */
-	const log = async ({ rule, error }) => {
-		try {
-			// Loaded only here: a guard whose log is missing must still deny.
-			const { logGuardEvent, nameError } = await import("../tools/guard-log.mjs");
-			const outcome = rule ? { kind: /** @type {const} */ ("denied"), rule } : { kind: /** @type {const} */ ("failed"), error: nameError(error) };
-			logGuardEvent({ hook: "block-shell-edits.mjs", ...outcome }, input);
-		} catch {
-			// The answer is already written.
-		}
-	};
-	setTimeout(async () => {
-		writeDenial(`~/.claude/hooks/block-shell-edits.mjs did not finish in time. ${RETRY}`);
-		await log({ error: "timeout" });
-		process.exit(0);
-	}, GUARD_DEADLINE_MS).unref();
-
-	for await (const chunk of process.stdin) input += chunk;
-	try {
-		const violation = findViolation(String(JSON.parse(input).tool_input?.command ?? ""));
-		if (violation) {
-			writeDenial(
-				`Blocked by ~/.claude/hooks/block-shell-edits.mjs (${violation.detail}). Files are ` +
-					"changed with Edit or Write (see ~/.claude/CLAUDE.md). If the output is a log, " +
-					"write it to the scratchpad, the work folder's scratch or $TEMP.",
-			);
-			await log({ rule: violation.name });
-		}
-	} catch (error) {
-		writeDenial(`~/.claude/hooks/block-shell-edits.mjs could not read the command (${String(error)}). ${RETRY}`);
-		await log({ error });
-	}
-}
+});

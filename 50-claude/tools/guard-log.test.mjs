@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -57,9 +57,15 @@ for (const hook of ["floor-guard.mjs", "block-shell-edits.mjs"]) {
 		assert.equal(existsSync(log), false);
 	});
 
-	test(`${hook} logs a failure by its kind, without the text it could not read`, (t) => {
+	test(`${hook} passes a tool without a command`, (t) => {
+		assert.equal(runGuard(path.join(hooksDir, hook), JSON.stringify({ tool_input: {} }), makeHome(t).env).stdout, "");
+	});
+
+	test(`${hook} denies input it cannot read, says how to go on, and logs the kind of failure`, (t) => {
 		const { env, log } = makeHome(t);
-		assert.match(runGuard(path.join(hooksDir, hook), "MARK is not json", env).stdout, /"deny"/);
+		const { stdout } = runGuard(path.join(hooksDir, hook), "MARK is not json", env);
+		assert.match(stdout, /"deny"/);
+		assert.match(stdout, /repeat the command/);
 		assert.deepEqual(
 			readLines(log).map(({ hook, kind, error }) => ({ hook, kind, error })),
 			[{ hook, kind: "failed", error: "SyntaxError" }],
@@ -77,19 +83,23 @@ for (const hook of ["floor-guard.mjs", "block-shell-edits.mjs"]) {
 		assert.deepEqual(readLines(log).map(({ kind, error }) => ({ kind, error })), [{ kind: "failed", error: "timeout" }]);
 	});
 
-	test(`${hook} denies the same when the log cannot be written, or its module is missing`, (t) => {
-		const { home, env, log } = makeHome(t);
-		const input = JSON.stringify({ tool_input: { command: "git push --force > a.txt" } });
+	test(`${hook} denies the same when the log cannot be written`, (t) => {
+		const { env, log } = makeHome(t);
 		mkdirSync(log);
-		const unwritable = runGuard(path.join(hooksDir, hook), input, env);
-		cpSync(path.join(hooksDir, hook), path.join(home, hook));
-		const alone = runGuard(path.join(home, hook), input, env);
-		for (const { status, stdout } of [unwritable, alone]) {
-			assert.equal(status, 0);
-			assert.match(stdout, /"deny"/);
-		}
+		const input = JSON.stringify({ tool_input: { command: "git push --force > a.txt" } });
+		const { status, stdout } = runGuard(path.join(hooksDir, hook), input, env);
+		assert.equal(status, 0);
+		assert.match(stdout, /"deny"/);
 	});
 }
+
+test("floor-guard.mjs denies every command while the settings are broken", (t) => {
+	const { home, env, log } = makeHome(t);
+	writeFileSync(path.join(home, ".claude", "settings.json"), "{");
+	const { stdout } = runGuard(path.join(hooksDir, "floor-guard.mjs"), JSON.stringify({ tool_input: { command: "git status" } }), env);
+	assert.match(stdout, /"deny"/);
+	assert.equal(readLines(log)[0].error, "SyntaxError");
+});
 
 test("starts a new log past its size, and keeps the one before", (t) => {
 	const { log } = makeHome(t);

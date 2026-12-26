@@ -18,7 +18,7 @@ export const MAX_BYTES = 512 * 1024;
  * @property {string} hook The guard's file.
  * @property {"denied" | "failed"} kind A command the guard judged, or one it could not judge.
  * @property {string} [rule] The rule's short name, when it denied.
- * @property {string} [error] The kind of error, when it failed.
+ * @property {string} [error] The kind of error, or `timeout`, when it failed.
  */
 
 /** @param {string} raw The hook's input, which may be what failed. */
@@ -32,12 +32,11 @@ function readOrigin(raw) {
 }
 
 /**
- * An error's kind (`SyntaxError`, `EACCES`), without its message; `timeout`, for a guard that did
- * not finish.
+ * An error's kind (`SyntaxError`, `EACCES`), without its message.
  * @param {unknown} error
  */
 export function nameError(error) {
-	if (!(error instanceof Error)) return error === "timeout" ? error : "unknown";
+	if (!(error instanceof Error)) return "unknown";
 	return "code" in error && typeof error.code === "string" ? error.code : error.name;
 }
 

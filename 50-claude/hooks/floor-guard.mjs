@@ -8,10 +8,10 @@
 // the read rules do not parse (PowerShell, `type`, a copy). It takes from that file the folders the
 // machine denies, so a private folder is named there and never in this public code.
 
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { runCommandGuard } from "../tools/command-guard.mjs";
 
 /** Quoted text: a commit message or a search pattern that names a rule does not run it. */
 const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
@@ -124,7 +124,7 @@ const PROGRAM_EXCLUSIONS = /** @type {const} */ ([
 ]);
 const CHANGE_FOLDER = /^[\s({]*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+(.+)$/i;
 
-/** @typedef {{ name: string, reason: string }} BrokenRule The name goes to the log: keep it stable. */
+/** @typedef {import("../tools/command-guard.mjs").BrokenRule} BrokenRule */
 /** @typedef {BrokenRule & { pattern: RegExp, quoted?: boolean }} FloorRule */
 
 /** @type {BrokenRule} */
@@ -133,7 +133,6 @@ const SECRET_READ = {
 	reason: "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent. Do not wait: `.env.example` has the names, `test -f` says whether a file exists, and `--env-file` or `source` loads it to run something. If the value matters, go on with the rest and report it.",
 };
 const TOKEN_REASON = "it prints a key or a session token: the user reads it, never the agent. To hand a token to a program, `GH_TOKEN=$(gh auth token) <command>` passes.";
-const RETRY = "Do not wait for the user: repeat the command, one at a time and shorter.";
 /** @type {BrokenRule} */
 const HOME_SEARCH = {
 	name: "home-search",
@@ -485,68 +484,14 @@ function judge(command, deniedFolders) {
 }
 
 /**
- * The hook's answer for a PreToolUse input: a `deny` with its reason, or `null` to let it pass. It
- * never asks, since an agent that asks waits for the user: what cannot be read is denied, and the
- * reason says how to go on.
- * @param {string} raw
+ * The floor rule a command breaks on this machine, with the folders its settings deny. It throws
+ * when the settings cannot be read, so a broken file never opens a private folder.
+ * @param {string} command
  * @param {string} [settingsPath]
- * @returns {{ decision: "deny", reason: string, rule?: string, error?: unknown } | null}
  */
-export function decideFloor(raw, settingsPath = path.join(homedir(), ".claude", "settings.json")) {
-	try {
-		const command = JSON.parse(raw)?.tool_input?.command;
-		if (typeof command !== "string") return null;
-		const settings = existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, "utf8")) : {};
-		const rule = findFloorRule(command, listDeniedFolders(settings));
-		return rule && { decision: "deny", reason: rule.reason, rule: rule.name };
-	} catch (error) {
-		return { decision: "deny", error, reason: `it could not read the command or ~/.claude/settings.json (${String(error)}). ${RETRY}` };
-	}
+export function findMachineRule(command, settingsPath = path.join(homedir(), ".claude", "settings.json")) {
+	const settings = existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, "utf8")) : {};
+	return findFloorRule(command, listDeniedFolders(settings));
 }
 
-/** @param {{ decision: string, reason: string }} answer */
-function formatAnswer({ decision, reason }) {
-	return JSON.stringify({
-		hookSpecificOutput: {
-			hookEventName: "PreToolUse",
-			permissionDecision: decision,
-			permissionDecisionReason: `Blocked by ~/.claude/hooks/floor-guard.mjs: ${reason}`,
-		},
-	});
-}
-
-/**
- * How long the hook works before it denies the command and says to repeat it. The template gives it
- * `"onFailure": "block"` with a 10 s timeout, which would stop the call without saying how to go on;
- * its test shortens it with `CLAUDE_GUARD_DEADLINE_MS`.
- */
-export const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) || 8000;
-
-// Run as the hook, not when a test imports it; by real path, since `~/.claude/hooks` links here.
-const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
-if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
-	let raw = "";
-	/** @param {{ rule?: string, error?: unknown }} answer */
-	const log = async ({ rule, error }) => {
-		try {
-			// Loaded only here: a guard whose log is missing must still deny.
-			const { logGuardEvent, nameError } = await import("../tools/guard-log.mjs");
-			const outcome = rule ? { kind: /** @type {const} */ ("denied"), rule } : { kind: /** @type {const} */ ("failed"), error: nameError(error) };
-			logGuardEvent({ hook: "floor-guard.mjs", ...outcome }, raw);
-		} catch {
-			// The answer is already written.
-		}
-	};
-	setTimeout(async () => {
-		process.stdout.write(formatAnswer({ decision: "deny", reason: `it did not finish in time. ${RETRY}` }));
-		await log({ error: "timeout" });
-		process.exit(0);
-	}, GUARD_DEADLINE_MS).unref();
-	process.stdin.setEncoding("utf8");
-	for await (const chunk of process.stdin) raw += chunk;
-	const answer = decideFloor(raw);
-	if (answer) {
-		process.stdout.write(formatAnswer(answer));
-		await log(answer);
-	}
-}
+await runCommandGuard(import.meta.url, findMachineRule);
