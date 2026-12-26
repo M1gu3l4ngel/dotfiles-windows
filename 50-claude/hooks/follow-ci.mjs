@@ -7,7 +7,7 @@
 // - PostToolUse: after a Bash or PowerShell command with `git push` of a branch, it records the
 //   repository and the commit pushed, and reminds Claude to watch that run.
 // - Stop: while a recorded run is queued, running or red, the turn does not end. A green run
-//   leaves the record; a commit with no run after a few minutes (a repository without CI for that
+//   leaves the record, and so does a red one once a later run of its branch is green; a commit with no run after a few minutes (a repository without CI for that
 //   branch) leaves it too.
 //
 // The record lives in the system's temp folder, one file per session. `stop_hook_active` avoids a
@@ -26,7 +26,7 @@ const MAX_BLOCKS = 3;
 
 /**
  * @typedef {{ repo: string; sha: string; pushedAt: number }} Push
- * @typedef {{ status: string; conclusion: string | null; name: string }} Run
+ * @typedef {{ status: string; conclusion: string | null; workflowName: string; headBranch: string }} Run
  * @typedef {"running" | "failed" | "green" | "none"} CiState
  */
 
@@ -74,8 +74,23 @@ export function listPushDirs(command, cwd) {
 export function decideCiState(runs, ageMs) {
 	if (runs.length === 0) return ageMs > NO_RUN_GRACE_MS ? "none" : "running";
 	if (runs.some((run) => run.status !== "completed")) return "running";
-	const failed = runs.filter((run) => !["success", "skipped", "neutral"].includes(run.conclusion ?? ""));
-	return failed.length > 0 ? "failed" : "green";
+	return runs.some(isFailed) ? "failed" : "green";
+}
+
+/** @param {Run} run */
+function isFailed(run) {
+	return run.status === "completed" && !["success", "skipped", "neutral"].includes(run.conclusion ?? "");
+}
+
+/**
+ * The runs of a commit, with each failed one replaced by the newest run of its workflow on its
+ * branch: a red run is fixed by a later commit, and its own result never changes.
+ * @param {Run[]} runs
+ * @param {(run: Run) => Run | undefined} findNewestRun
+ * @returns {Run[]}
+ */
+export function replaceSuperseded(runs, findNewestRun) {
+	return runs.map((run) => (isFailed(run) ? (findNewestRun(run) ?? run) : run));
 }
 
 /**
@@ -135,21 +150,30 @@ function findPush(dir) {
 }
 
 /**
- * @param {Push} push
+ * @param {string} repo
+ * @param {string[]} filters
  * @returns {Run[]}
  */
-function listRuns(push) {
+function listRuns(repo, filters) {
+	const fields = "status,conclusion,workflowName,headBranch";
 	try {
-		return JSON.parse(
-			runText(
-				"gh",
-				["run", "list", "-R", push.repo, "--commit", push.sha, "--json", "status,conclusion,name"],
-				undefined,
-			),
-		);
+		return JSON.parse(runText("gh", ["run", "list", "-R", repo, ...filters, "--json", fields], undefined));
 	} catch {
 		return [];
 	}
+}
+
+/**
+ * @param {Push} push
+ * @returns {CiState}
+ */
+function getCiState(push) {
+	const runs = replaceSuperseded(
+		listRuns(push.repo, ["--commit", push.sha]),
+		({ workflowName, headBranch }) =>
+			listRuns(push.repo, ["--workflow", workflowName, "--branch", headBranch, "--limit", "1"])[0],
+	);
+	return decideCiState(runs, Date.now() - push.pushedAt);
 }
 
 /** @param {HookInput} input */
@@ -182,7 +206,7 @@ function checkPushes(input) {
 	if (state.pushes.length === 0) return;
 	const pending = [];
 	for (const push of state.pushes) {
-		const ciState = decideCiState(listRuns(push), Date.now() - push.pushedAt);
+		const ciState = getCiState(push);
 		if (ciState === "running" || ciState === "failed") pending.push({ push, ciState });
 	}
 	state.pushes = pending.map((item) => item.push);

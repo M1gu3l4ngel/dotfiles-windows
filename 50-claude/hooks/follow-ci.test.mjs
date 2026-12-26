@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decideCiState, listPushDirs, toNativePath } from "./follow-ci.mjs";
+import { decideCiState, listPushDirs, replaceSuperseded, toNativePath } from "./follow-ci.mjs";
 
 test("a Git Bash path is read as a Windows path", () => {
 	assert.equal(toNativePath("/d/Dev/projects/core"), "D:/Dev/projects/core");
@@ -49,6 +49,22 @@ test("a red run blocks, a green or skipped one lets the turn end", () => {
 	const run = (conclusion) => ({ status: "completed", conclusion, name: "CI" });
 	assert.equal(decideCiState([run("success"), run("failure")], 0), "failed");
 	assert.equal(decideCiState([run("success"), run("skipped")], 0), "green");
+});
+
+test("a red run counts as the newest run of its workflow on its branch", () => {
+	const run = (status, conclusion) => ({ status, conclusion, workflowName: "CI", headBranch: "main" });
+	const red = run("completed", "failure");
+	const stateWith = (newest) => decideCiState(replaceSuperseded([red], () => newest), 0);
+	assert.equal(stateWith(run("completed", "success")), "green");
+	assert.equal(stateWith(run("in_progress", null)), "running");
+	assert.equal(stateWith(red), "failed");
+	assert.equal(stateWith(undefined), "failed");
+});
+
+test("a green run is not looked up again", () => {
+	const green = { status: "completed", conclusion: "success", workflowName: "CI", headBranch: "main" };
+	const lookUp = () => assert.fail("looked up a green run");
+	assert.deepEqual(replaceSuperseded([green], lookUp), [green]);
 });
 
 test("a commit with no run after the grace period has no CI to follow", () => {

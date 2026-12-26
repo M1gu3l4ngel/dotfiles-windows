@@ -26,6 +26,8 @@ Notable changes to the project. The format follows
   its input, and has tests.
 - `follow-ci.mjs` follows a push of a branch whose name ends in `-n`, and stops waiting for a run
   after two minutes instead of five.
+- `follow-ci.mjs` lets a red commit go once a later run of its workflow on that branch is green: it
+  kept asking to fix a commit that the next one had already fixed.
 - `tools/check.ps1` looks for the private hygiene patterns in `.claude/` too, and finds their list
   from a linked worktree.
 - `githooks/post-merge` no longer runs `install.ps1` in a linked worktree: a merge there pointed
