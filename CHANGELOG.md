@@ -19,6 +19,9 @@ Notable changes to the project. The format follows
   they only protected the session's folder, and another project's `.env` could be read. A test
   fails if one loses its anchor, and `install-settings.mjs` takes the old rules out. A project's
   `.railway` and `.supabase` can be read; only those of the home folder hold tokens.
+- `floor-guard.mjs` denies a secret that leaves in more than one step: a list piped to a reader, a
+  move or a package, a `cd` into its folder, or a search or copy of the whole settings folder. A
+  commit message that names a secret passes, and a very long command no longer slows it down.
 - `floor-guard.mjs` denies reading a secret with a separator inside quotes, as in
   `grep -E "A|B" .env`: it split the command there and lost sight of the file.
 - `floor-guard.mjs` takes the private folders to protect from `~/.claude/settings.json` instead of

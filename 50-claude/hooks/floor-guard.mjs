@@ -34,10 +34,35 @@ const EDITOR = String.raw`(?:Code(?: - [a-z]+)?|VSCodium|Cursor)`;
 const EDITOR_HISTORY = String.raw`(?:${EDITOR}|\.vscode-server(?:-insiders)?[\\/]data)[\\/]User[\\/]History`;
 const PROGRAM_SETTINGS = String.raw`(?:\.config|APPDATA[%}]?|AppData[\\/]Roaming|Library[\\/]Application\\? Support)["']?[\\/]`;
 const EDITOR_COPY = String.raw`[\\/]${EDITOR_HISTORY}(?![\w.-])|(?<![\w.-])${EDITOR_HISTORY}[\\/]|${PROGRAM_SETTINGS}${EDITOR}[\\/]Backups(?![\w.-])`;
-const SECRET_PATH = String.raw`${EDITOR_COPY}|[\\/]\.ssh[\\/]|[\\/]\.gnupg\b|security-keys|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|${HOME}[\\/]\.(?:railway|supabase)\b|${TOKEN_FILE}|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
+// The folder itself or something in it; `'\.ssh'`, a search pattern, does not count.
+const SSH_FOLDER = String.raw`(?:\/|(?<=[\w.~}%])\\)\.ssh(?=[\\/"'\s]|$)|(?:^|[\s"'=])\.ssh[\\/]`;
+const SECRET_PATH = String.raw`${EDITOR_COPY}|${SSH_FOLDER}|[\\/]\.gnupg\b|security-keys|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|${HOME}[\\/]\.(?:railway|supabase)\b|${TOKEN_FILE}|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
 // The root of a drive or the home folder, alone or with a trailing slash or `*`.
 const ROOT = String.raw`(?:[a-zA-Z]:|\/(?:mnt\/)?[a-zA-Z]?|~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)[\\/]?\*?(?=$|[\s"'])`;
 const RECURSIVE_DELETE = String.raw`(?:\brm\s+(?:-\S+\s+)*-[a-zA-Z]*[rR]\S*(?:\s+-\S+)*|\bRemove-Item\b(?=[^\n]*-Recurse)[^\n]*?|\b(?:rd|rmdir)(?=((?:\s+\/[sq])+))\1)`;
+
+// A folder that holds secrets among other things: the programs' settings, or the editor's own in
+// them. A file named inside it, such as the editor's `settings.json`, is free.
+const SETTINGS_FOLDER = String.raw`(?:${HOME}[\\/](?:\.config|AppData(?:[\\/]Roaming)?|Library(?:[\\/]Application\\? Support)?)|\$env:APPDATA|\$\{?APPDATA\}?|%APPDATA%)["']?`;
+const WHOLE_FOLDER = String.raw`${SETTINGS_FOLDER}(?:[\\/]${EDITOR}(?:[\\/]User)?)?[\\/]?\*?(?=["']?(?:[\s)]|$))`;
+// A secret as the source of a copy: another argument follows it. As the target, nothing leaves.
+const THEN_TARGET = String.raw`[^\s"']*["']?\s+(?:-Dest|[^\s>|&-])`;
+const MOVER = String.raw`\b(?:mv|Move-Item|robocopy|xcopy|rsync)(?=\s)`;
+// `tar` whose first option has an `x` or a `t` takes files out or lists them.
+const PACKER = String.raw`\btar(?=\s+(?!-{0,2}[a-z]*[xt][a-z]*\s))|\b(?:zip|Compress-Archive)(?=\s)|\b7z\s+a(?=\s)`;
+const LISTER = String.raw`\b(?:Get-ChildItem|gci|dir|ls|Get-Item|gi|find|fd)(?=\s)`;
+// What opens the files a list hands it: directly, or by running a reader on each one.
+// `ls ~/.ssh | grep x` only reads their names.
+const OPENS_LISTED = String.raw`\|\s*(?:Get-Content|gc|cat|type|Select-String|sls|Copy-Item|Move-Item|Format-Hex|Compress-Archive)\b`;
+const RUNS_ON_LISTED = String.raw`\|\s*(?:xargs|ForEach-Object|foreach|%)(?=[\s{])|\s-(?:exec|execdir|ok)(?=\s)`;
+// A list of public keys, or of GPG's settings to find out why a signature fails, has no secret.
+const LISTS_PUBLIC = /\s-(?:Filter|Include|i?name)\s+["']?(?:\*\.pub|gpg(?:-agent)?\.conf)\b/i;
+const LISTS_BY_NAME = /\s-(?:Filter|Include|i?name|i?path)\s/i;
+const SEARCHES_BY_NAME = /\s(?:-g|--glob|--include|-t|--type|--files)\b/;
+const IS_RECURSIVE = /\s(?:-[a-z]*[ra][a-z]*|--recursive|--archive)(?=\s|$)/i;
+/** What an option leaves out of a copy or a list: naming it there does not read it. */
+const EXCLUSION = /\s(?:--exclude(?:-dir)?[= ]|\/X[FD]\s+|(?:-not|!)\s+-\w+\s+)(?:"[^"]*"|'[^']*'|\S+)/gi;
+const CHANGE_FOLDER = /^\s*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+(.+)$/i;
 
 /** @typedef {{ pattern: RegExp, quoted?: boolean, reason: string }} FloorRule */
 
@@ -62,11 +87,6 @@ export const FLOOR_RULES = [
 		pattern: /\bformat\s+[a-z]:|\b(?:Format-Volume|Clear-Disk|Initialize-Disk)\b|\bdiskpart\b/i,
 		reason: "formatting or wiping a disk is the user's, by hand.",
 	},
-	{
-		pattern: new RegExp(String.raw`${READER}.*?(?:${SECRET_PATH})`, "i"),
-		quoted: true,
-		reason: SECRET_REASON,
-	},
 ];
 
 /**
@@ -83,53 +103,121 @@ export function listDeniedFolders(settings) {
 }
 
 /**
- * The rule against reading a folder: its name after a separator, or first in a relative path. The
- * bare word is not a path, so a search for it passes.
+ * A folder as a path names it: after a separator, or first in a relative path. The bare word is not
+ * a path, so a search for it passes.
  * @param {string} folder
- * @returns {FloorRule}
  */
-function createFolderRule(folder) {
+function toFolderPattern(folder) {
 	const name = folder.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("/", String.raw`[\\/]`);
-	const inPath = String.raw`[\\/]${name}(?=[\\/"'\s]|$)|(?:^|[\s"'=])${name}[\\/]`;
-	return { pattern: new RegExp(String.raw`${READER}.*?(?:${inPath})`, "i"), quoted: true, reason: SECRET_REASON };
+	return String.raw`[\\/]${name}(?=[\\/"'\s]|$)|(?:^|[\s"'=])${name}[\\/]`;
 }
 
-/** @param {string} text */
-const splitSteps = (text) => text.split(/[;&|\n]+/);
+const STEP_END = /[;&|\n]+/;
+/** A pipeline keeps its `|`; `2>&1` does not end it, and a line that ends in `|` goes on. */
+const PIPELINE_END = /;|(?<!>)&+|\|\||(?<!\|\s*)\n/;
 
 /**
- * The steps of a command cut only where the shell does: the `|` of `grep -E "a|b" .env` is part of
- * the pattern. A new line always cuts, and the text of a message is left out: a script or a commit
- * that mentions a reader and a secret apart from each other does not read it.
+ * The parts of a command, cut both ways: at every separator, for a command inside quotes
+ * (`bash -c "ls; cat .env"`), and only where the shell does, since the `|` of
+ * `grep -E "a|b" .env` is part of the pattern. A new line always cuts. The text of a message is left
+ * out, since a commit that mentions a secret does not read it; the first cut keeps the one that may
+ * run a command, `-m "$(cat .env)"`.
  * @param {string} command
+ * @param {RegExp} end
  */
-function splitUnquotedSteps(command) {
+function splitBothWays(command, end) {
+	const plain = command.replace(MESSAGE, (whole, option) => (/\$\(|`/.test(whole) ? whole : `${option}""`));
 	const text = command.replace(MESSAGE, '$1""');
 	const masked = text.replace(QUOTED, (quoted) => quoted.replace(/[;&|]/g, "_"));
 	let start = 0;
-	return splitSteps(masked).map((step) => {
-		const from = masked.indexOf(step, start);
-		start = from + step.length;
+	const unquoted = masked.split(end).map((part) => {
+		const from = masked.indexOf(part, start);
+		start = from + part.length;
 		return text.slice(from, start);
+	});
+	return [plain.split(end), unquoted];
+}
+
+/**
+ * Whether the patterns match one after another. Each is searched once from where the last one ended,
+ * so a long command takes no longer than its length: a single `a.*?b.*?c` retries every start.
+ * @param {string} text
+ * @param {string[]} patterns
+ */
+function hasInOrder(text, ...patterns) {
+	let from = 0;
+	return patterns.every((source) => {
+		const pattern = new RegExp(source, "gi");
+		pattern.lastIndex = from;
+		const isFound = pattern.test(text);
+		from = pattern.lastIndex;
+		return isFound;
+	});
+}
+
+/**
+ * Whether a pipeline takes a secret out without naming it to a reader: a list whose files the next
+ * command opens, a move or a package, or a search or a copy of a whole folder that holds one.
+ * @param {string} pipeline
+ * @param {string} secret The pattern of a secret's path.
+ */
+function isIndirectSecretRead(pipeline, secret) {
+	const step = pipeline.replace(EXCLUSION, " ").trim();
+	const listed = LISTS_BY_NAME.test(step) ? secret : `${secret}|${WHOLE_FOLDER}`;
+	const isRecursive = IS_RECURSIVE.test(step);
+	return (
+		hasInOrder(step, MOVER, `(?:${secret}|${WHOLE_FOLDER})${THEN_TARGET}`) ||
+		hasInOrder(step, PACKER, `${secret}|${WHOLE_FOLDER}`) ||
+		(!LISTS_PUBLIC.test(step) &&
+			(hasInOrder(step, LISTER, listed, OPENS_LISTED) || hasInOrder(step, LISTER, listed, RUNS_ON_LISTED, READER))) ||
+		(isRecursive && hasInOrder(step, String.raw`\b(?:cp|Copy-Item)(?=\s)`, `${WHOLE_FOLDER}${THEN_TARGET}`)) ||
+		(!SEARCHES_BY_NAME.test(step) &&
+			hasInOrder(step, isRecursive ? String.raw`\b(?:rg|[ef]?grep)(?=\s)` : String.raw`\brg(?=\s)`, WHOLE_FOLDER))
+	);
+}
+
+/**
+ * Whether a command takes a secret out in more than one step, or from inside its folder after a
+ * `cd`. The readers that name the secret are a rule of their own.
+ * @param {string} command
+ * @param {string} secret The pattern of a secret's path.
+ */
+function hasIndirectSecretRead(command, secret) {
+	const isSecretFolder = new RegExp(secret, "i");
+	const isWholeFolder = new RegExp(String.raw`^["']?${WHOLE_FOLDER}["']?$`, "i");
+	const startsReading = new RegExp(String.raw`^\s*${READER}`, "i");
+	return splitBothWays(command, PIPELINE_END).some((pipelines) => {
+		let folder = "";
+		return pipelines.some((pipeline) => {
+			const target = CHANGE_FOLDER.exec(pipeline)?.[1]?.trim();
+			if (target !== undefined) {
+				folder = target;
+				return false;
+			}
+			if (isSecretFolder.test(folder) && startsReading.test(pipeline)) return true;
+			if (isWholeFolder.test(folder) && hasInOrder(pipeline, READER, String.raw`[\s"'\\/](?:History|Backups)[\\/]`)) return true;
+			return isIndirectSecretRead(pipeline, secret);
+		});
 	});
 }
 
 /**
  * The floor rule a command breaks, or `null`. Each step (split at `;`, `&`, `|` and new lines) is
  * judged alone; quoted text counts only for the rules that look at paths, which are often quoted.
- * Those see the command cut both ways: at every separator, for a command inside quotes
- * (`bash -c "ls; cat .env"`), and only at the unquoted ones.
  * @param {string} command
  * @param {string[]} [deniedFolders]
+ * @returns {{ reason: string } | null}
  */
 export function findFloorRule(command, deniedFolders = []) {
-	const unquotedSteps = splitSteps(command.replace(QUOTED, '""'));
-	const quotedSteps = [...splitSteps(command), ...splitUnquotedSteps(command)];
-	return (
-		[...FLOOR_RULES, ...deniedFolders.map(createFolderRule)].find((rule) =>
-			(rule.quoted ? quotedSteps : unquotedSteps).some((step) => rule.pattern.test(step.trim())),
-		) ?? null
+	const secret = [SECRET_PATH, ...deniedFolders.map(toFolderPattern)].join("|");
+	const unquotedSteps = command.replace(QUOTED, '""').split(STEP_END);
+	const quotedSteps = splitBothWays(command, STEP_END).flat();
+	const rule = FLOOR_RULES.find(({ quoted, pattern }) =>
+		(quoted ? quotedSteps : unquotedSteps).some((step) => pattern.test(step.trim())),
 	);
+	if (rule) return rule;
+	const isRead = quotedSteps.some((step) => hasInOrder(step.trim(), READER, secret)) || hasIndirectSecretRead(command, secret);
+	return isRead ? { reason: SECRET_REASON } : null;
 }
 
 /**
