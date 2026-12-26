@@ -11,6 +11,7 @@ Notable changes to the project. The format follows
 - The task panel: `50-claude/panel/` with its page, commands and three hooks, its link and its
   checks, and this repo's `.claude/panel.json`, `docs/tasks.md` and `docs/backlog.md`. Pending work
   is now one GitHub issue per task in each project's repo, with no private data in a public one.
+- `check-docs.mjs` no longer leaves out `docs/tasks.md` and `docs/backlog.md`: no repo keeps them.
 
 ### Changed
 

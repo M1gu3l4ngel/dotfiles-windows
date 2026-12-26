@@ -11,8 +11,7 @@
 //      every contribution. NOTICE too under Apache-2.0.
 //
 // Shared by every repo through ~/.claude/tools, so dotfiles-windows and dotfiles-parrot run one
-// implementation. Agent instructions and the task lists are Spanish by design, so they are left
-// out; a repo leaves out more with --exclude (a path, or a folder ending in /).
+// implementation. Agent instructions are Spanish by design, so they are left out; a repo leaves out more with --exclude (a path, or a folder ending in /).
 //
 // Usage: node check-docs.mjs [repo folder] [--exclude path]...
 
@@ -22,8 +21,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-/** Left out in every repo: instructions for Claude Code and the task lists some repos keep (Spanish only). */
-export const DEFAULT_EXCLUDES = [".claude/", "docs/tasks.md", "docs/backlog.md"];
+/** Left out in every repo: instructions for Claude Code (Spanish only). */
+export const DEFAULT_EXCLUDES = [".claude/"];
 
 /** The sections every README closes with, in this order, each linking to its file. */
 export const README_CLOSING_SECTIONS = ["Contributing", "Security", "License"];

@@ -22,7 +22,7 @@ no cargar dos versiones de lo mismo. Lo que vale siempre está en el `CLAUDE.md`
 
 ## Tareas: issues de GitHub
 - **Un issue por tarea, en el repo de su proyecto.** Creaskar Office los enseña. No se llevan listas en archivos del repo ni en un artefacto.
-- **Un repo con oficina de agentes** (su `docs/tasks.md` apunta a un tablero de GitHub Projects) sigue usando su tablero, según la regla del propio repo.
+- **Un repo con oficina de agentes** lleva esos issues en su tablero de GitHub Projects, según la regla del propio repo.
 - Un trabajo de varias partes empieza creando sus issues, antes de tocar código. Un issue se cierra cuando está hecho y verificado; si al usuario le toca probar algo, se le dice y queda abierto hasta que diga que lo probó.
 
 ## Formato

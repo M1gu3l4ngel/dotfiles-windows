@@ -23,7 +23,7 @@
 - Módulos de PowerShell: `Install-Module -Scope CurrentUser` (sin admin).
 - Fuente: **CaskaydiaCove Nerd Font** (tabla `$NerdFonts`, verificada por SHA-256).
 - WSL: `bootstrap.ps1` instala `$WslDistro` (Ubuntu 26.04). Su `.bashrc` es el de
-  serie: este repo aún no le configura el prompt (tarea en el backlog).
+  serie: este repo aún no le configura el prompt.
 
 ## Dónde vive el repo
 

@@ -139,7 +139,7 @@ describe("helpers", () => {
 	it("leaves out every CLAUDE.md, folders ending in / and exact paths", () => {
 		assert.equal(isExcluded("50-claude/CLAUDE.md", []), true);
 		assert.equal(isExcluded(".claude/rules/git.md", [".claude/"]), true);
-		assert.equal(isExcluded("docs/tasks.md", ["docs/tasks.md"]), true);
-		assert.equal(isExcluded("docs/tasks-old.md", ["docs/tasks.md"]), false);
+		assert.equal(isExcluded("docs/guide.md", ["docs/guide.md"]), true);
+		assert.equal(isExcluded("docs/guide-old.md", ["docs/guide.md"]), false);
 	});
 });
