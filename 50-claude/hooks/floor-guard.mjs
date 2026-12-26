@@ -15,6 +15,8 @@ import { fileURLToPath } from "node:url";
 
 /** Quoted text: a commit message or a search pattern that names a rule does not run it. */
 const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
+/** The quoted text of a message option: a commit's, or a pull request's or issue's. */
+const MESSAGE = /(\s(?:-[a-z]*m|--(?:message|title|body|notes))[= ]?)(?:"(?:[^"\\]|\\.)*"|'[^']*')/g;
 const GIT = String.raw`\bgit\b(?:\s+-{1,2}[\w-]+(?:[= ]\S+)?)*\s+`;
 // Readers and copiers: a secret leaves through its content, whatever prints or moves it.
 const READER = String.raw`\b(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|od|base64|grep|rg|sed|awk|cut|sort|cp|scp|copy|certutil|Get-Content|gc|Select-String|sls|Copy-Item|Format-Hex)\b`;
@@ -85,18 +87,40 @@ function createFolderRule(folder) {
 	return { pattern: new RegExp(String.raw`${READER}.*?(?:${inPath})`, "i"), quoted: true, reason: SECRET_REASON };
 }
 
+/** @param {string} text */
+const splitSteps = (text) => text.split(/[;&|\n]+/);
+
+/**
+ * The steps of a command cut only where the shell does: the `|` of `grep -E "a|b" .env` is part of
+ * the pattern. A new line always cuts, and the text of a message is left out: a script or a commit
+ * that mentions a reader and a secret apart from each other does not read it.
+ * @param {string} command
+ */
+function splitUnquotedSteps(command) {
+	const text = command.replace(MESSAGE, '$1""');
+	const masked = text.replace(QUOTED, (quoted) => quoted.replace(/[;&|]/g, "_"));
+	let start = 0;
+	return splitSteps(masked).map((step) => {
+		const from = masked.indexOf(step, start);
+		start = from + step.length;
+		return text.slice(from, start);
+	});
+}
+
 /**
  * The floor rule a command breaks, or `null`. Each step (split at `;`, `&`, `|` and new lines) is
  * judged alone; quoted text counts only for the rules that look at paths, which are often quoted.
+ * Those see the command cut both ways: at every separator, for a command inside quotes
+ * (`bash -c "ls; cat .env"`), and only at the unquoted ones.
  * @param {string} command
  * @param {string[]} [deniedFolders]
  */
 export function findFloorRule(command, deniedFolders = []) {
-	const unquoted = command.replace(QUOTED, '""');
-	const steps = (/** @type {string} */ text) => text.split(/[;&|\n]+/);
+	const unquotedSteps = splitSteps(command.replace(QUOTED, '""'));
+	const quotedSteps = [...splitSteps(command), ...splitUnquotedSteps(command)];
 	return (
 		[...FLOOR_RULES, ...deniedFolders.map(createFolderRule)].find((rule) =>
-			steps(rule.quoted ? command : unquoted).some((step) => rule.pattern.test(step.trim())),
+			(rule.quoted ? quotedSteps : unquotedSteps).some((step) => rule.pattern.test(step.trim())),
 		) ?? null
 	);
 }

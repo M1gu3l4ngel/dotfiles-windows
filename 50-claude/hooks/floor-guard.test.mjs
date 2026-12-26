@@ -118,6 +118,34 @@ test("denies reading or copying a secret through the shell", () => {
 	);
 });
 
+test("a separator inside quotes does not hide the secret a reader opens", () => {
+	assertAll(
+		[
+			'grep -E "^(A|B)=" .env',
+			"grep -E 'A&B' .env",
+			'grep "say \\"a|b\\"" .env',
+			'sed -n "/a;b/p" .env',
+			'Select-String -Pattern "A|B" -Path .env.staging',
+			'git status; grep -E "A|B" .env | head -3',
+			'bash -c "ls; cat .env"',
+			"echo it's | cat .env; echo 'x'",
+			'bash -c "ls; rm -rf ~"',
+		],
+		"deny",
+	);
+	assertAll(
+		[
+			'grep -E "a|\\.env" docs/x.md',
+			'grep "A|B" docs/x.md; ls .env',
+			'cat README.md | grep "x|y"; git add .env.example',
+			'git commit -m "cut the log; deny .env files"',
+			"gh pr create --title 'More rules; protect .env' --body \"Sort them; list .env files\"",
+			'git commit -m "- Read more rules\n- Deny .env files"',
+		],
+		"allow",
+	);
+});
+
 test("denies the Railway and Supabase folders of the home, not those of a project", () => {
 	assertAll(
 		[

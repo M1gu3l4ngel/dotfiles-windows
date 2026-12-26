@@ -19,6 +19,8 @@ Notable changes to the project. The format follows
   they only protected the session's folder, and another project's `.env` could be read. A test
   fails if one loses its anchor, and `install-settings.mjs` takes the old rules out. A project's
   `.railway` and `.supabase` can be read; only those of the home folder hold tokens.
+- `floor-guard.mjs` denies reading a secret with a separator inside quotes, as in
+  `grep -E "A|B" .env`: it split the command there and lost sight of the file.
 - `floor-guard.mjs` takes the private folders to protect from `~/.claude/settings.json` instead of
   naming one.
 - `follow-ci.mjs` and `session-sync.mjs` did nothing: Claude Code runs them through their link in
