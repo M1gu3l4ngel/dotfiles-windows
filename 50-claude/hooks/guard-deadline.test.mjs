@@ -1,4 +1,4 @@
-// Tests for how the two command guards fail (Core #1348): the template makes a broken guard stop
+// Tests for how the two command guards fail: the template makes a broken guard stop
 // the call, and a guard that only runs slow answers `ask` before its timeout instead.
 
 import assert from "node:assert/strict";
@@ -39,7 +39,7 @@ for (const name of GUARDS) {
 	});
 }
 
-test("the template makes both guards stop the call when they fail, and see the panel's terminal", () => {
+test("the template makes both guards stop the call when they fail, and see the app's terminal", () => {
 	const template = JSON.parse(
 		readFileSync(fileURLToPath(new URL("../settings.template.json", import.meta.url)), "utf8"),
 	);

@@ -22,6 +22,12 @@ test("a push of tags only, or a dry run, starts no branch CI", () => {
 	assert.deepEqual(listPushDirs("git push -q origin v0.3.2", "D:/x"), []);
 	assert.deepEqual(listPushDirs("git push --tags", "D:/x"), []);
 	assert.deepEqual(listPushDirs("git push --dry-run origin main", "D:/x"), []);
+	assert.deepEqual(listPushDirs("git push -n origin main", "D:/x"), []);
+});
+
+test("a branch whose name ends in -n is a push, and the folder of -C may be in single quotes", () => {
+	assert.deepEqual(listPushDirs("git push origin plan-n", "D:/x"), ["D:/x"]);
+	assert.deepEqual(listPushDirs("git -C 'D:/My repo' push origin main", "C:/x"), ["D:/My repo"]);
 });
 
 test("both pushes of a release count once, by their branch", () => {

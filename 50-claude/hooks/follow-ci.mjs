@@ -14,12 +14,14 @@
 // loop: after three blocks in a row for the same commits, Claude may stop, and says why.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
-const NO_RUN_GRACE_MS = 5 * 60 * 1000;
+// GitHub lists a run seconds after the push; a longer wait only holds the turns of a branch with
+// no CI.
+const NO_RUN_GRACE_MS = 2 * 60 * 1000;
 const MAX_BLOCKS = 3;
 
 /**
@@ -52,12 +54,13 @@ export function listPushDirs(command, cwd) {
 		const segment = part.trim();
 		const cd = /^cd\s+("([^"]+)"|'([^']+)'|(\S+))/.exec(segment);
 		if (cd) current = toNativePath(cd[2] ?? cd[3] ?? cd[4] ?? current);
-		const push = /\bgit\s+(?:-C\s+("([^"]+)"|(\S+))\s+)?push\b(.*)$/.exec(segment);
+		const push = /\bgit\s+(?:-C\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s+)?push\b(.*)$/.exec(segment);
 		if (!push) continue;
 		const args = push[4] ?? "";
 		if (/--tags\b|\brefs\/tags\/|\s(v?\d+\.\d+\.\d+)\s*$/.test(args) && !/:/.test(args)) continue;
-		if (/--dry-run\b|-n\b/.test(args)) continue;
-		dirs.push(push[2] ?? push[3] ? toNativePath(push[2] ?? push[3] ?? "") : current);
+		if (/\s(?:--dry-run|-n)(?=\s|$)/.test(args)) continue;
+		const dir = push[1] ?? push[2] ?? push[3];
+		dirs.push(dir ? toNativePath(dir) : current);
 	}
 	return [...new Set(dirs)];
 }
@@ -184,7 +187,7 @@ function checkPushes(input) {
 	}
 	state.pushes = pending.map((item) => item.push);
 	if (pending.length === 0) {
-		writeState(input.session_id, { pushes: [], blocks: 0 });
+		rmSync(getStateFile(input.session_id), { force: true });
 		return;
 	}
 	state.blocks = input.stop_hook_active ? state.blocks + 1 : 1;
@@ -210,4 +213,7 @@ async function main() {
 	else recordPushes(input);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();
+// Run as the hook, not when a test imports it. By real path: Claude Code runs the link in
+// ~/.claude/hooks, and import.meta.url is the file it points to.
+const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
+if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) await main();

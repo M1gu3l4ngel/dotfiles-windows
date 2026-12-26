@@ -94,7 +94,7 @@ function formatAnswer({ decision, reason }) {
 /**
  * How long the hook waits for its input before it answers `ask`. The template gives it
  * `"onFailure": "block"` with a 10 s timeout, so a hook that only runs slow asks instead of
- * stopping every call (Core #1348); its test shortens it with `CLAUDE_GUARD_DEADLINE_MS`.
+ * stopping every call; its test shortens it with `CLAUDE_GUARD_DEADLINE_MS`.
  */
 export const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) || 8000;
 

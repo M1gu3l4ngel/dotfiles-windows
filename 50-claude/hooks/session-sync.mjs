@@ -9,9 +9,9 @@
 // lose work; anything else is only reported, for the session to settle before it starts.
 
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 /** Commits waiting to be pushed from which the push is due (the grouping rule: 15 to 20). */
 export const PUSH_DUE_AT = 15;
@@ -79,7 +79,7 @@ function syncClone(label, dir, lines) {
 		if (action === "report")
 			lines.push(
 				`${RED}${label} (${branch}): ${behind} commit(s) behind its remote and ${dirty ? "with local changes" : `${ahead} local commit(s) ahead`}, so it was not updated. ` +
-					`Settle it first (pull --rebase --autostash, or ask the user): what is on disk is old.${RESET}`,
+					`Settle it first, as the repo's git rule says, or ask the user: what is on disk is old.${RESET}`,
 			);
 		return { ahead, branch };
 	} catch (error) {
@@ -117,4 +117,7 @@ function main() {
 	if (lines.length > 0) console.log(lines.join("\n"));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();
+// Run as the hook, not when a test imports it. By real path: Claude Code runs the link in
+// ~/.claude/hooks, and import.meta.url is the file it points to.
+const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
+if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) main();
