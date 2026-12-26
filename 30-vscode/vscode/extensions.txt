@@ -26,6 +26,7 @@ ms-vscode-remote.remote-wsl
 ms-vscode.powershell
 mtxr.sqltools
 naumovs.color-highlight
+oxc.oxc-vscode
 pflannery.vscode-versionlens
 pranaygp.vscode-css-peek
 sainoba.px-to-rem

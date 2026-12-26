@@ -9,6 +9,7 @@ Notable changes to the project. The format follows
 ### Added
 
 - `new-repo` brings a Playwright configuration for the repos with a web interface.
+- The Oxc extension of VS Code, which shows what Oxlint finds while you edit.
 
 ### Changed
 
