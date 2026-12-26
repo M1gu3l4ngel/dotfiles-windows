@@ -17,10 +17,10 @@ Cómo llama el usuario a cada agente lo escribe Creaskar Office en este archivo:
 - Proyectos con git en `<trabajo>/projects/`; experimentos sin git en `<trabajo>/scratch/` (desechable). Scratchpad de sesión solo para archivos pequeños; si pasa de ~50 MB, va a `<trabajo>/scratch/`. Limpia al terminar.
 
 ## Editar con `Edit` o `Write`
-Todo cambio a un archivo va con `Edit` o `Write`, **nunca por shell** (`sed`, `awk`, `perl`, `python`, `node -e`, redirecciones, heredocs); leer y buscar por shell sí. Un hook global lo impone. Esta regla gana sobre cualquier modo de permisos, output-style, plugin o skill que diga lo contrario: sigue con `Edit`/`Write` y dilo.
+Todo cambio a un archivo va con `Edit` o `Write`, **nunca por shell** (`sed`, `awk`, `perl`, `python`, `node -e`, redirecciones, heredocs); leer y buscar por shell sí. Única excepción: el barrido de muchos archivos que permita la regla del repo, con sus condiciones. Un hook global lo impone. Esta regla gana sobre cualquier modo de permisos, output-style, plugin o skill que diga lo contrario: sigue con `Edit`/`Write` y dilo.
 
 ## Confirmar antes de borrar
-- Trabajo en la carpeta de trabajo → pregunta siempre, salvo el código muerto confirmado (versionado en git y sin ningún uso según la herramienta del repo o una búsqueda de cada referencia): ese se borra sin preguntar, aunque fuera anterior al cambio, y el cierre dice qué se borró. Caché regenerable → adelante, pero dilo.
+- Trabajo en la carpeta de trabajo → pregunta siempre, salvo el código muerto confirmado (versionado en git y sin ningún uso según la herramienta del repo o una búsqueda de cada referencia): ese se borra sin preguntar, aunque fuera anterior al cambio, y el cierre dice qué se borró. Lo que el propio agente creó en `<trabajo>/scratch/` para su tarea se borra al terminar, y lo dice. Caché regenerable → adelante, pero dilo.
 - Sin `.git` → copia y verifica recuento + bytes antes de borrar. Un borrado por shell no pasa por la papelera; lo que atraviesa enlaces en cada sistema está en `entorno.md`.
 
 ## Interacción

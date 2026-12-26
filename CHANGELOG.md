@@ -18,6 +18,10 @@ Notable changes to the project. The format follows
   rules of its own (commits and pushes, delegation, findings, tasks, formatting, names, pnpm,
   compaction) moves to `50-claude/rules/repo-defaults.md`, which a repo that writes all of them
   leaves out with `claudeMdExcludes`, so no session loads two versions of a rule (Core #1545).
+- Four sentences settle what the global rules said against a repo's own (Core #1545): in
+  `repo-defaults.md`, the repo or its company's folder wins on any point it writes, and a push to
+  `main` that publishes something others see is asked first; in `CLAUDE.md`, an agent deletes what
+  it created in the scratch folder for its task, and a repo's rule may allow a scripted sweep.
 - `install-settings.mjs` takes the hooks this layer retired out of `~/.claude/settings.json`, with
   the usual backup: it only added hooks, so a retired one kept failing on every call.
 - The two command guards stop the call when they fail (Core #1348). `settings.template.json`

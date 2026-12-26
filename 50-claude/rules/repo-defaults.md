@@ -1,13 +1,14 @@
 # Cómo se trabaja en un repo sin reglas propias
 
-Valen en todo repo que no escribe las suyas. Uno que ya tiene todas estas en su `CLAUDE.md` o su
+Valen en todo repo que no escribe las suyas. **Si el repo, o la carpeta de su empresa, dice otra cosa
+sobre un punto, manda lo suyo.** Uno que ya tiene todas estas en su `CLAUDE.md` o su
 `.claude/rules/` deja fuera este archivo con `claudeMdExcludes` en su `.claude/settings.json`, para
 no cargar dos versiones de lo mismo. Lo que vale siempre está en el `CLAUDE.md` global.
 
 ## Commits y push
 - Conventional Commits con título `type(scope): resumen` de hasta 72 caracteres, línea en blanco y un cuerpo con un guion por cambio concreto (sin cuerpo solo si el título lo dice todo). Dicen qué cambió en el repo, sin nombres del plan de trabajo ("tanda", "bloque", "fase") ni trailers de atribución.
 - Al cerrar cada cambio verificado se hace el commit sin preguntar: `git add` de sus archivos por ruta (nunca `-A` ni `.`) y `git commit` firmado (nunca `--no-gpg-sign`), y el cierre dice el hash. Si la firma falla (clave GPG caducada en el agente), se para y se le pide al usuario que la desbloquee.
-- **Push solo a `staging`, agrupado**: cada 15 a 20 commits, `git push origin staging` sin preguntar; después se sigue el CI (`gh run watch`) hasta verde y se avisa al usuario. Cada push gasta minutos de Actions: no se sube commit a commit. Un repo con solo `main` trabaja y sube a `main`, agrupado igual.
+- **Push solo a `staging`, agrupado**: cada 15 a 20 commits, `git push origin staging` sin preguntar; después se sigue el CI (`gh run watch`) hasta verde y se avisa al usuario. Cada push gasta minutos de Actions: no se sube commit a commit. Un repo con solo `main` trabaja y sube a `main`, agrupado igual. Si subir a `main` publica algo que ven otros, se pregunta antes.
 - **A `main`, solo con la aprobación del usuario** (la orden, o en un repo con tablero la etiqueta `approved` de su issue de promoción, que comprueba el gate del servidor): `git fetch origin`, `git push origin origin/staging:main` (lo que el CI probó, solo avance directo) y `git fetch origin main:main`, sin salir de `staging`; luego se sigue el gate y el despliegue hasta verde.
 - En un repo con oficina, cada puesto sube además su propia rama de entrega, sin forzar y sin preguntar. Cualquier otro push, solo si el usuario lo pide. Nunca `--force`, nunca mezclar un PR.
 
