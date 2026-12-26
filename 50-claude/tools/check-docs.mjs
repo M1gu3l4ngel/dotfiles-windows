@@ -11,7 +11,8 @@
 //      every contribution. NOTICE too under Apache-2.0.
 //
 // Shared by every repo through ~/.claude/tools, so dotfiles-windows and dotfiles-parrot run one
-// implementation. Agent instructions are Spanish by design, so they are left out; a repo leaves out more with --exclude (a path, or a folder ending in /).
+// implementation. Agent instructions are Spanish by design, so they are left out; a repo
+// leaves out more with --exclude (a path, or a folder ending in /).
 //
 // Usage: node check-docs.mjs [repo folder] [--exclude path]...
 
