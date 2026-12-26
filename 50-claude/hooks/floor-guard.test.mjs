@@ -505,7 +505,80 @@ test("the template's read rules cover the same copies", () => {
 	assert.equal(isDenied("/work/code/backups/a.txt"), false);
 });
 
-test("reads the denied folders from the settings file, and asks when it is broken", (t) => {
+/** @param {string[]} denied @param {string[]} allowed */
+function assertCases(denied, allowed) {
+	for (const command of denied) assert.ok(findFloorRule(command), `should deny: ${command}`);
+	for (const command of allowed) assert.equal(findFloorRule(command), null, `should pass: ${command}`);
+}
+
+test("denies code in the command that opens a secret, and lets it name or compare one", () => {
+	assertCases(
+		[
+			`node -e "console.log(require('fs').readFileSync('.env','utf8'))"`,
+			`node -e "require(\\"fs\\").readFileSync(\\"apps/api/.env.production\\")"`,
+			`python -c "print(open('.env').read())"`,
+			`python3 - <<'EOF'\nprint(open("/home/me/.ssh/id_rsa").read())\nEOF`,
+			`bun -e "await Bun.file('.env').text()"`,
+			`pwsh -c "[IO.File]::ReadAllText('.env')"`,
+		],
+		[
+			`node -e "console.log(require('fs').readFileSync('.env.example','utf8'))"`,
+			`node -e "const f=require('fs').readFileSync('a.txt','utf8');console.log(f.includes('.env'))"`,
+			`python -c "print(open('package.json').read())"`,
+			"node scripts/check.mjs",
+		],
+	);
+});
+
+test("denies printing the variables of a loaded `.env`, and lets it run something", () => {
+	assertCases(
+		["source .env && env", "set -a; . ./.env; set +a; printenv", "node --env-file=.env -p 'process.env'"],
+		["source .env && pnpm start", "set -a; . ./.env; set +a; pnpm db:migrate", "node --env-file=.env server.js", "env | sort"],
+	);
+});
+
+test("denies the readers, links and copies that hid a secret", () => {
+	assertCases(
+		[
+			"tac .env",
+			"dd if=.env",
+			"diff .env .env.example",
+			"findstr KEY .env",
+			"cat .en?",
+			"tee out.txt < .env",
+			"ln -s .env notes.txt",
+			"cp .env{,.bak}",
+			"Copy-Item .env -Force:$true D:/x",
+			"cat ~/.aws/credentials",
+			"cat ~/.npmrc",
+			"cat ~/.docker/config.json",
+		],
+		[
+			"cp .env{.example,}",
+			"ln -s ../main/.env .env",
+			"cat .npmrc",
+			"cat .docker/config.json",
+			"diff .env.example README.md",
+			"cat .editorconfig .eslintrc",
+		],
+	);
+});
+
+test("denies printing a session token, and lets a program receive it", () => {
+	assertCases(
+		["gh auth token", "gh auth status --show-token", "echo url=https://github.com | git credential fill", "gpg --export-secret-keys"],
+		["GH_TOKEN=$(gh auth token) pnpm release", "gh auth status", "gpg --list-secret-keys"],
+	);
+});
+
+test("lets a search look for the text `.env`, and denies searching in the file", () => {
+	assertCases(
+		["grep KEY .env", "grep -rn 'KEY' .env", "rg --file '.env' docs", 'grep "$(cat .env)" docs'],
+		["grep -rn '.env' docs", 'rg -n ".env" src', "git status --short", "pnpm verify:push", "pnpm --dir apps/x rust:test", "gh api repos/a/b/issues"],
+	);
+});
+
+test("reads the denied folders from the settings file, and denies when it is broken", (t) => {
 	const dir = mkdtempSync(path.join(tmpdir(), "floor-guard-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const settingsPath = path.join(dir, "settings.json");
@@ -514,11 +587,12 @@ test("reads the denied folders from the settings file, and asks when it is broke
 	writeFileSync(settingsPath, JSON.stringify({ permissions: { deny: ["Read(//**/vault/**)"] } }));
 	assert.equal(decideFloor(raw, settingsPath)?.decision, "deny");
 	writeFileSync(settingsPath, "{");
-	assert.equal(decideFloor(raw, settingsPath)?.decision, "ask");
+	assert.equal(decideFloor(raw, settingsPath)?.decision, "deny");
 });
 
-test("asks when the input cannot be read and passes a tool without a command", () => {
-	assert.equal(decideFloor("not json")?.decision, "ask");
+test("denies when the input cannot be read, says how to go on, and passes a tool without a command", () => {
+	assert.equal(decideFloor("not json")?.decision, "deny");
+	assert.match(decideFloor("not json")?.reason ?? "", /repeat the command/);
 	assert.equal(decideFloor(JSON.stringify({ tool_input: {} })), null);
 	assert.equal(decideFloor(JSON.stringify({ tool_input: { command: "git push -f" } }))?.decision, "deny");
 });

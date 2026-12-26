@@ -1,5 +1,6 @@
 // Tests for how the two command guards fail: the template makes a broken guard stop
-// the call, and a guard that only runs slow answers `ask` before its timeout instead.
+// the call, and a guard that only runs slow denies it before its timeout and says to repeat it. None
+// asks: an agent that asks waits for the user.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -29,12 +30,19 @@ function runStalledGuard(name) {
 }
 
 for (const name of GUARDS) {
-	test(`${name} answers ask when it does not finish in time`, async () => {
+	test(`${name} never asks`, () => {
+		const source = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
+		assert.doesNotMatch(source, /["']ask["']/);
+	});
+
+	test(`${name} denies and says how to go on when it does not finish in time`, async () => {
 		const { code, stdout, ms } = /** @type {{ code: number, stdout: string, ms: number }} */ (
 			await runStalledGuard(name)
 		);
 		assert.equal(code, 0);
-		assert.equal(JSON.parse(stdout).hookSpecificOutput.permissionDecision, "ask");
+		const answer = JSON.parse(stdout).hookSpecificOutput;
+		assert.equal(answer.permissionDecision, "deny");
+		assert.match(answer.permissionDecisionReason, /repeat the command/);
 		assert.ok(ms < 5000, `took ${ms} ms`);
 	});
 }

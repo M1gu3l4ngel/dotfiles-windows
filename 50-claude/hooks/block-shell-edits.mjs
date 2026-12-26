@@ -70,28 +70,32 @@ export function findViolation(command) {
 	return null;
 }
 
-/** @param {"ask" | "deny"} decision @param {string} reason */
-function writeAnswer(decision, reason) {
+/**
+ * Denies the command. It never asks, since an agent that asks waits for the user.
+ * @param {string} reason
+ */
+function writeDenial(reason) {
 	process.stdout.write(
 		JSON.stringify({
 			hookSpecificOutput: {
 				hookEventName: "PreToolUse",
-				permissionDecision: decision,
+				permissionDecision: "deny",
 				permissionDecisionReason: reason,
 			},
 		}),
 	);
 }
 
-// The template gives this hook `"onFailure": "block"` with a 10 s timeout: one that only runs slow
-// asks instead of stopping every call. Its test shortens the wait.
+const RETRY = "Do not wait for the user: repeat the command, one at a time and shorter.";
+// The template gives this hook `"onFailure": "block"` with a 10 s timeout, which would stop the call
+// without saying how to go on. Its test shortens the wait.
 const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) || 8000;
 
 // Run as the hook, not when a test imports it; by real path, since `~/.claude/hooks` links here.
 const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
 if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
 	setTimeout(() => {
-		writeAnswer("ask", "~/.claude/hooks/block-shell-edits.mjs did not finish in time.");
+		writeDenial(`~/.claude/hooks/block-shell-edits.mjs did not finish in time. ${RETRY}`);
 		process.exit(0);
 	}, GUARD_DEADLINE_MS).unref();
 
@@ -100,14 +104,13 @@ if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
 	try {
 		const violation = findViolation(String(JSON.parse(input).tool_input?.command ?? ""));
 		if (violation) {
-			writeAnswer(
-				"deny",
+			writeDenial(
 				`Blocked by ~/.claude/hooks/block-shell-edits.mjs (${violation}). Files are ` +
 					"changed with Edit or Write (see ~/.claude/CLAUDE.md). If the output is a log, " +
 					"write it to the scratchpad, the work folder's scratch or $TEMP.",
 			);
 		}
 	} catch (error) {
-		writeAnswer("ask", `~/.claude/hooks/block-shell-edits.mjs could not read the command (${String(error)}).`);
+		writeDenial(`~/.claude/hooks/block-shell-edits.mjs could not read the command (${String(error)}). ${RETRY}`);
 	}
 }

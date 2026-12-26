@@ -19,10 +19,10 @@ const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
 const MESSAGE = /(\s(?:-[a-z]*m|--(?:message|title|body|notes))[= ]?)(?:"(?:[^"\\]|\\.)*"|'[^']*')/g;
 const GIT = String.raw`\bgit\b(?:\s+-{1,2}[\w-]+(?:[= ]\S+)?)*\s+`;
 // An option is not one: `find -type f`, `git log --grep`.
-const READER = String.raw`(?<![\w-])(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|od|base64|grep|rg|sed|awk|cut|sort|certutil|Get-Content|gc|Select-String|sls|Format-Hex)\b`;
-// A real `.env` (not an `.example`), or several (`.env*`), after a separator or a path segment
-// (`dir\.env`, `.\.env`, `..\.env`, `~\.env`); `'\.env'`, a search pattern, does not count.
-const ENV_FILE = String.raw`(?:^|[\s"'=/<]|(?<=[\w.~])\\)\.env(?:\.(?!example\b)[\w-]+)*(?:\.?\*)?(?=$|[\s"';|&)\x60])`;
+const READER = String.raw`(?<![\w-])(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|od|base64|[efz]?grep|rg|ag|findstr|sed|awk|cut|sort|tac|rev|fold|paste|dd|diff|cmp|comm|hexdump|jq|yq|vim?|nano|certutil|Get-Content|gc|Select-String|sls|Format-Hex|ReadAll(?:Text|Lines|Bytes)|OpenRead|OpenText|StreamReader)\b`;
+// A real `.env` (not an `.example`), or several (`.env*`, `.en?`), after a separator or a path
+// segment (`dir\.env`, `.\.env`, `..\.env`, `~\.env`); `'\.env'`, a search pattern, does not count.
+const ENV_FILE = String.raw`(?:^|[\s"'=/<]|(?<=[\w.~])\\)\.(?:env(?:\.(?!example\b)[\w-]+)*(?:\.?\*)?|en[?*]|e\*)(?=$|[\s"';|&)\x60])`;
 // Railway and Supabase keep their tokens in the home folder; a project's `.railway` is its code.
 // The token files are denied by name too, wherever the path starts: `../../.railway/config.json`.
 const TOKEN_FILE = String.raw`(?:^|[\s"'=\\/])\.(?:railway[\\/]config\.json|supabase[\\/]access-token)\b`;
@@ -36,7 +36,10 @@ const PROGRAM_SETTINGS = String.raw`(?:\.config|APPDATA[%}]?|AppData[\\/]Roaming
 const EDITOR_COPY = String.raw`[\\/]${EDITOR_HISTORY}(?![\w.-])|(?<![\w.-])${EDITOR_HISTORY}[\\/]|${PROGRAM_SETTINGS}${EDITOR}[\\/]Backups(?![\w.-])`;
 // The folder itself or something in it; `'\.ssh'`, a search pattern, does not count.
 const SSH_FOLDER = String.raw`(?:\/|(?<=[\w.~}%])\\)\.ssh(?=[\\/"'\s)]|$)|(?:^|[\s"'=])\.ssh[\\/]`;
-const SECRET_PATH = String.raw`${EDITOR_COPY}|${SSH_FOLDER}|[\\/]\.gnupg\b|security-keys|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|${HOME}[\\/]\.(?:railway|supabase)\b|${TOKEN_FILE}|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
+// The keys and sessions other tools keep in the home folder. A project may have an `.npmrc` or a
+// `.docker` of its own, with no secret.
+const HOME_SECRET = String.raw`${HOME}[\\/]\.(?:railway|supabase|aws|azure|kube|cloudflared|terraform\.d|wrangler|npmrc|[._]?netrc|git-credentials|pypirc|password-store|docker[\\/]config\.json|codex[\\/]auth\.json|cargo[\\/]credentials)\b|${PROGRAM_SETTINGS}(?:gcloud|stripe|\.?wrangler)(?![\w.-])`;
+const SECRET_PATH = String.raw`${EDITOR_COPY}|${SSH_FOLDER}|[\\/]\.gnupg\b|security-keys|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|${HOME_SECRET}|${TOKEN_FILE}|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
 // The root of a drive or the home folder, alone or with a trailing slash or `*`.
 const ROOT = String.raw`(?:[a-zA-Z]:|\/(?:mnt\/)?[a-zA-Z]?|~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)[\\/]?\*?(?=$|[\s"'])`;
 const RECURSIVE_DELETE = String.raw`(?:\brm\s+(?:-\S+\s+)*-[a-zA-Z]*[rR]\S*(?:\s+-\S+)*|\bRemove-Item\b(?=[^\n]*-Recurse)[^\n]*?|\b(?:rd|rmdir)(?=((?:\s+\/[sq])+))\1)`;
@@ -53,10 +56,12 @@ const SEARCHES_CONTENT = /\s(?:-[a-z]*r[a-z]*|--(?:dereference-)?recursive)(?=\s
 const SEARCHES_HIDDEN = /\s(?:--hidden|--no-ignore|-[a-z]*u[a-z]*|-\.)(?=\s|$)/;
 // A secret as the source of a copy: another argument follows it, or the target went first. As the
 // target, `cp .env.example .env`, nothing leaves.
-const THEN_TARGET = String.raw`[^\s"']*["']?(?:\s+-[\w=-]+)*?\s+(?:-Dest|(?!\d?>)[^\s|&)}#-])`;
+const THEN_TARGET = String.raw`[^\s"']*["']?(?:\s+-[\w=:$-]+)*?\s+(?:-Dest|(?!\d?>)[^\s|&)}#-])`;
 const TARGET_FIRST = String.raw`\s(?:-t|--target-directory|-Destination)[\s=]+(?:"[^"]*"|'[^']*'|[^\s"']+)`;
 const COPIER = String.raw`\b(?:cp|scp|copy|Copy-Item)(?=\s)`;
 const MOVER = String.raw`\b(?:mv|Move-Item|robocopy|xcopy|rsync)(?=\s)`;
+// A link gives a secret a name no rule knows; one that is still called `.env` stays guarded.
+const LINKER = String.raw`\bln(?=\s(?!.*[\s/\\]\.env(?:\.[\w-]+)*["']?\s*$))`;
 const TAKER = String.raw`${READER}|${COPIER}|${MOVER}`;
 // `tar` whose first option has an `x` or a `t` takes files out or lists them.
 const PACKER = String.raw`\btar(?=\s+(?!-{0,2}[a-z]*[xt][a-z]*\s))|\b(?:zip|Compress-Archive)(?=\s)|\b7z\s+a(?=\s)`;
@@ -78,6 +83,24 @@ const PUBLISHER = /\bgh\s|\bgit\s[^\n]*?\b(?:commit|tag)\s/;
 const PUBLISHED_FILE = /\s(?:-F|-f|--field|--file|--env-file|--body-file|--notes-file|--input)[\s=]*("[^"]*"|'[^']*'|[^\s"',;]+)/g;
 const UPLOAD = String.raw`\bgh\s+(?:gist\s+(?:create|edit)|release\s+(?:create|upload))\b`;
 const LOOP = String.raw`\bfor(?:each)?\s*\(?\s*\$?\w+\s+in\b`;
+/**
+ * The quoted pattern of a search, the first text after its options: `grep -rn '.env' docs` looks for
+ * the word. The value of an option (`--include '.env'`) and a text that runs a command do not count.
+ */
+const SEARCH_PATTERN = /(?<![\w-])((?:[ef]?grep|rg)(?:\s+-[\w-]+(?:=\S+)?(?:\s+\d+(?=\s))?)*)(?<!\s(?:-g|--i?glob|--include|--exclude|--exclude-dir|-t|--type|-[a-z]*[ef]|--regexp|--file|--files))\s+(?:"(?:[^"\\$`]|\\.)*"|'[^']*')(?=\s+[^\s|;&>])/g;
+/** A file fed to a program: `tee x < .env`. A heredoc's `<<` is not one. */
+const INPUT_FILE = /(?<!<)<\s*("[^"]*"|'[^']*'|[^\s"'<>|;&)]+)/g;
+/** `cp .env{,.bak}` names the source and the target at once; `.env{.example,}` starts at the example. */
+const BRACE_COPY = String.raw`\.env\{(?!\.example)[^\s}]*,`;
+// Code in the command itself, what opens a file in it, and a quoted text it only compares with.
+const PROGRAM = String.raw`(?<![\w.-])(?:node|bun|deno|tsx|python3?|py|ruby|perl|php)(?:\.exe)?(?=\s)`;
+const INLINE_CODE = String.raw`\s(?:-[a-z]*[ecpr]|--eval|--print|eval|-)(?=[\s"']|$)`;
+const OPENS_FILE = String.raw`read_?(?:file|text|bytes|lines)|createReadStream|copy_?file|cpSync|renameSync|openSync|\bopen\s*\(|\bFile\.(?:read|open)|file_get_contents|Bun\.file|\bshutil\.`;
+const COMPARED_TEXT = /(?:\b(?:includes|startsWith|endsWith|indexOf|match|test|has|replace|replaceAll|split|startswith|endswith)\s*\(|[=!]==?)\s*(?:"[^"\n]*"|'[^'\n]*')/g;
+// A `.env` loaded to run something is fine; printing the variables it leaves is not.
+const LOADS_ENV = String.raw`(?:(?:^|[\s({])(?:source|\.)(?=\s)|--env-file(?:-if-exists)?(?=[\s=]))`;
+const PRINTS_ENV = /^[\s({]*(?:env|printenv(?:\s+\w+)?|export\s+-p|declare\s+-x|set|(?:Get-ChildItem|gci|dir|ls)\s+env:\S*)[\s)}]*$/i;
+const RUNS_PRINT_ENV = String.raw`\s(?:env|printenv)(?=\s|$)|\s-(?:p|pe|-print)\s[^\n]*?process\.env|console\.\w+\(\s*(?:JSON\.stringify\(\s*)?process\.env`;
 /** What an option leaves out of a copy or a list is not read; `-ErrorAction` takes a value. */
 const EXCLUSION = /\s(?:--exclude(?:-dir)?[= ]|\/X[FD]\s+|(?:-not|!)\s+-\w+\s+|-(?:ErrorAction|EA)\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi;
 /** Options that mean it only in one program: what `zip` leaves out, and the key `ssh` signs in with. */
@@ -89,7 +112,8 @@ const CHANGE_FOLDER = /^[\s({]*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(
 
 /** @typedef {{ pattern: RegExp, quoted?: boolean, reason: string }} FloorRule */
 
-const SECRET_REASON = "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent.";
+const SECRET_REASON = "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent. Do not wait: `.env.example` has the names, `test -f` says whether a file exists, and `--env-file` or `source` loads it to run something. If the value matters, go on with the rest and report it.";
+const RETRY = "Do not wait for the user: repeat the command, one at a time and shorter.";
 const SEARCH_REASON = "`grep -r` over the whole home or `~/.claude` also prints the hidden session files: use `rg`, which skips them, or name a subfolder.";
 
 /** @type {FloorRule[]} */
@@ -110,6 +134,11 @@ export const FLOOR_RULES = [
 	{
 		pattern: /\bformat\s+[a-z]:|\b(?:Format-Volume|Clear-Disk|Initialize-Disk)\b|\bdiskpart\b/i,
 		reason: "formatting or wiping a disk is the user's, by hand.",
+	},
+	{
+		// `GH_TOKEN=$(gh auth token) <command>` hands the token to a program and prints nothing.
+		pattern: /(?<![(=]\s*)\bgh(?:\.exe)?\s+auth\s+token\b|\bgh(?:\.exe)?\s+auth\s+status\b.*\s(?:-[a-z]*t|--show-token)\b|\bgit\b.*\scredential(?:-[\w-]+)?\s+(?:fill|get)\b|\bgpg2?(?:\.exe)?\b.*\s--export-secret-(?:sub)?keys?\b|\bsecurity\s+(?:find-[\w-]+-password|dump-keychain)\b|\bsecret-tool\s+(?:lookup|search)\b/i,
+		reason: "it prints a key or a session token: the user reads it, never the agent. To hand a token to a program, `GH_TOKEN=$(gh auth token) <command>` passes.",
 	},
 ];
 
@@ -216,6 +245,31 @@ function isSecretSent(step, secret) {
 }
 
 /**
+ * Whether code written in the command (`node -e`, `python -c`, a heredoc) opens a secret it names
+ * between quotes. A script that opens it by itself is out of sight.
+ * @param {string} command
+ * @param {string} secret The pattern of a secret's path.
+ */
+function isReadByInlineCode(command, secret) {
+	const code = command.replace(/\\(["'])/g, "$1").replace(COMPARED_TEXT, " ");
+	return hasInOrder(code, PROGRAM, INLINE_CODE, OPENS_FILE) && hasInOrder(code, PROGRAM, String.raw`(?:${secret})[^\s"'\x60]*["'\x60]`);
+}
+
+/**
+ * Whether a command prints the variables of a `.env` after loading it.
+ * @param {string[]} steps
+ * @param {string} secret The pattern of a secret's path.
+ */
+function isLoadedAndPrinted(steps, secret) {
+	const loaded = steps.findIndex((step) => hasInOrder(step, LOADS_ENV, secret));
+	if (loaded === -1) return false;
+	return (
+		steps.slice(loaded + 1).some((step) => PRINTS_ENV.test(step)) ||
+		steps.some((step) => hasInOrder(step, LOADS_ENV, secret, RUNS_PRINT_ENV))
+	);
+}
+
+/**
  * Whether a pipeline takes a secret out without naming it to a reader: a copy, a move, a package or
  * an upload, a list whose files the next command opens, or a search of a whole folder that holds one.
  * @param {string} pipeline
@@ -227,13 +281,16 @@ function isIndirectSecretRead(pipeline, secret) {
 	const copied = IS_RECURSIVE.test(step) ? either : `(?:${secret})`;
 	const listed = LISTS_BY_NAME.test(step) ? secret : either;
 	const search = SEARCHES_CONTENT.test(step) ? String.raw`\b(?:rg|[ef]?grep)(?=\s)` : String.raw`\brg(?=\s)`;
+	const isSecret = new RegExp(secret, "i");
 	return (
+		[...step.matchAll(INPUT_FILE)].some(([, file = ""]) => isSecret.test(` ${file}`)) ||
+		hasInOrder(step, `${COPIER}|${MOVER}`, BRACE_COPY) ||
+		hasInOrder(step, LINKER, `(?:${secret})${THEN_TARGET}`) ||
 		hasInOrder(step, COPIER, `${copied}${THEN_TARGET}`) ||
 		hasInOrder(step, MOVER, `${either}${THEN_TARGET}`) ||
 		hasInOrder(step, `${COPIER}|${MOVER}`, TARGET_FIRST, copied) ||
 		hasInOrder(step, PACKER, either) ||
 		hasInOrder(step, LOOP, secret, TAKER) ||
-		hasInOrder(step, String.raw`\bdone\s*(?=<)`, secret) ||
 		(!LISTS_PUBLIC.test(step) &&
 			(hasInOrder(step, LISTER, listed, OPENS_LISTED) || hasInOrder(step, LISTER, listed, RUNS_ON_LISTED, TAKER))) ||
 		(!SEARCHES_BY_NAME.test(step) && hasInOrder(step, search, WHOLE_FOLDER)) ||
@@ -293,6 +350,15 @@ function hasIndirectSecretRead(command, secret) {
  * @returns {{ reason: string } | null}
  */
 export function findFloorRule(command, deniedFolders = []) {
+	return judge(command.replace(SEARCH_PATTERN, '$1 ""'), deniedFolders);
+}
+
+/**
+ * @param {string} command Without the patterns of its searches.
+ * @param {string[]} deniedFolders
+ * @returns {{ reason: string } | null}
+ */
+function judge(command, deniedFolders) {
 	const secret = [SECRET_PATH, ...deniedFolders.map(toFolderPattern)].join("|");
 	const unquotedSteps = command.replace(QUOTED, '""').split(STEP_END);
 	const quotedSteps = splitBothWays(command, STEP_END).flat();
@@ -300,15 +366,19 @@ export function findFloorRule(command, deniedFolders = []) {
 		(quoted ? quotedSteps : unquotedSteps).some((step) => pattern.test(step.trim())),
 	);
 	if (rule) return rule;
-	const isRead = quotedSteps.some((step) => hasInOrder(step.trim(), READER, secret)) || hasIndirectSecretRead(command, secret);
+	const isRead =
+		quotedSteps.some((step) => hasInOrder(step.trim(), READER, secret)) ||
+		hasIndirectSecretRead(command, secret) ||
+		isLoadedAndPrinted(quotedSteps, secret) ||
+		isReadByInlineCode(command, secret);
 	if (isRead) return { reason: SECRET_REASON };
 	return quotedSteps.some(isHiddenHomeSearch) ? { reason: SEARCH_REASON } : null;
 }
 
 /**
- * The hook's answer for a PreToolUse input: a `deny` with its reason, `null` to let it pass, or an
- * `ask` when the input or the settings cannot be read, so a broken hook never runs a command
- * without the floor.
+ * The hook's answer for a PreToolUse input: a `deny` with its reason, or `null` to let it pass. It
+ * never asks, since an agent that asks waits for the user: what cannot be read is denied, and the
+ * reason says how to go on.
  * @param {string} raw
  * @param {string} [settingsPath]
  */
@@ -320,7 +390,7 @@ export function decideFloor(raw, settingsPath = path.join(homedir(), ".claude", 
 		const rule = findFloorRule(command, listDeniedFolders(settings));
 		return rule && { decision: "deny", reason: rule.reason };
 	} catch (error) {
-		return { decision: "ask", reason: `the floor hook could not read the command (${String(error)}).` };
+		return { decision: "deny", reason: `it could not read the command or ~/.claude/settings.json (${String(error)}). ${RETRY}` };
 	}
 }
 
@@ -336,9 +406,9 @@ function formatAnswer({ decision, reason }) {
 }
 
 /**
- * How long the hook waits for its input before it answers `ask`. The template gives it
- * `"onFailure": "block"` with a 10 s timeout, so a hook that only runs slow asks instead of
- * stopping every call; its test shortens it with `CLAUDE_GUARD_DEADLINE_MS`.
+ * How long the hook works before it denies the command and says to repeat it. The template gives it
+ * `"onFailure": "block"` with a 10 s timeout, which would stop the call without saying how to go on;
+ * its test shortens it with `CLAUDE_GUARD_DEADLINE_MS`.
  */
 export const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) || 8000;
 
@@ -346,7 +416,7 @@ export const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) ||
 const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
 if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
 	setTimeout(() => {
-		process.stdout.write(formatAnswer({ decision: "ask", reason: "the floor hook did not finish in time." }));
+		process.stdout.write(formatAnswer({ decision: "deny", reason: `it did not finish in time. ${RETRY}` }));
 		process.exit(0);
 	}, GUARD_DEADLINE_MS).unref();
 	let raw = "";

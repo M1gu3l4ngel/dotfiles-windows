@@ -24,6 +24,9 @@ Notable changes to the project. The format follows
   settings folder; and `grep -r` over the whole home or `~/.claude`. `cp .env.example .env`,
   `find -type f -name .env` and a commit message that names a secret pass, and a very long command
   no longer slows it down.
+- `floor-guard.mjs` also denies code in the command that opens a secret (`node -e`, `python -c`),
+  printing a loaded `.env` or a session token, more readers, links to a secret, and the keys other
+  tools keep in the home folder. Searching for the text `.env`, as in `grep -rn '.env' docs`, passes.
 - `floor-guard.mjs` denies reading a secret with a separator inside quotes, as in
   `grep -E "A|B" .env`: it split the command there and lost sight of the file.
 - `floor-guard.mjs` takes the private folders to protect from `~/.claude/settings.json` instead of
@@ -35,8 +38,8 @@ Notable changes to the project. The format follows
   they stayed behind, broken, on every machine.
 - `uninstall.ps1` takes the hooks and the status line it leaves without a file out of
   `~/.claude/settings.json`: the two guards would have stopped every command.
-- `block-shell-edits.mjs` lets `tee` write to a quoted temporary path, asks when it cannot read
-  its input, and has tests.
+- `block-shell-edits.mjs` lets `tee` write to a quoted temporary path, denies when it cannot
+  read its input, and has tests.
 - `follow-ci.mjs` follows a push of a branch whose name ends in `-n`, and stops waiting for a run
   after two minutes instead of five.
 - `follow-ci.mjs` lets a red commit go once a later run of its workflow on that branch is green: it
@@ -122,9 +125,9 @@ Notable changes to the project. The format follows
   with the usual backup: it only added hooks, so a retired one kept failing on every call.
 - The two command guards stop the call when they fail. `settings.template.json`
   gives `block-shell-edits.mjs` and `floor-guard.mjs` `"onFailure": "block"` and adds the app's
-  terminal, `mcp__terminal__run_in_terminal`, to their matcher. Each guard answers `ask` after 8 s
-  of its own, so a slow one asks instead of blocking. `install-settings.mjs` brings both settings
-  to the hooks a machine already registers.
+  terminal, `mcp__terminal__run_in_terminal`, to their matcher. Neither asks, so no agent
+  waits for the user: after 8 s, or when it cannot read the command, it denies and says to repeat
+  it. `install-settings.mjs` brings both settings to the hooks a machine already registers.
 - `15-git/README.md` chooses the GitHub account by address too, with `credential` sections in
   `~/.gitconfig.local`: the `includeIf` rules only apply inside a repository, so a `git clone`
   made Git Credential Manager ask which account to use.
