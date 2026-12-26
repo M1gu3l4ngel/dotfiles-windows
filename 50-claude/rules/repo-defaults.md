@@ -17,8 +17,7 @@ no cargar dos versiones de lo mismo. Lo que vale siempre está en el `CLAUDE.md`
 - El trabajo se hace en la sesión principal. Un subagente solo si el usuario lo pide y nunca para implementar: solo lectura. Su encargo lleva las rutas que puede leer, las reglas que le aplican (copiadas), cuándo ha terminado y el formato y el tope de la respuesta.
 
 ## Hallazgos
-- Al empezar en una zona se lee lo que hay y la documentación oficial de cada herramienta, librería o servicio que toca, de la versión instalada y no de memoria (se cita la página): lo que el repo hace distinto de lo que recomienda es un hallazgo. Se avisa lo que está mal aunque nadie lo pida (o «sin hallazgos»): una línea por hallazgo, con archivo, qué pasa y qué se recomienda. Lo pequeño se arregla en el mismo cambio y se dice; lo demás se propone y decide el usuario.
-- Saber algo y no decirlo es el fallo: un hueco de verificación o una limitación conocida se avisa la primera vez que aparece, y al cerrar se repite lo que quedó sin resolver.
+- Al empezar en una zona se lee lo que hay y la documentación oficial de cada herramienta, librería o servicio que toca, de la versión instalada y no de memoria (se cita la página): lo que el repo hace distinto de lo que recomienda es un hallazgo. Se avisa lo que está mal aunque nadie lo pida (o «sin hallazgos»): una línea por hallazgo, con archivo, qué pasa y qué se recomienda.- Saber algo y no decirlo es el fallo: un hueco de verificación o una limitación conocida se avisa la primera vez que aparece, y al cerrar se repite lo que quedó sin resolver.
 
 ## Tareas: issues de GitHub
 - **Un issue por tarea, en el repo de su proyecto.** Creaskar Office los enseña. No se llevan listas en archivos del repo ni en un artefacto.
