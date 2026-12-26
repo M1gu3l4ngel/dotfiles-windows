@@ -15,8 +15,11 @@ import { fileURLToPath } from "node:url";
 
 /** Quoted text: a commit message or a search pattern that names a rule does not run it. */
 const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
-/** The quoted text of a message option: a commit's, or a pull request's or issue's. */
-const MESSAGE = /(\s(?:-[a-z]*m|--(?:message|title|body|notes))[= ]?)(?:"(?:[^"\\]|\\.)*"|'[^']*')/g;
+/**
+ * The quoted text of a message option: a commit's, a pull request's or issue's, or a field of
+ * `gh api` (`-f "title=…"`). A field that starts with `@` names a file.
+ */
+const MESSAGE = /(\s(?:(?:-[a-z]*m|--(?:message|title|body|notes))[= ]?|(?:-[fF]|--(?:raw-)?field)[= ]?(?=["'][\w[\]-]+=(?![@<]))))(?:"(?:[^"\\]|\\.)*"|'[^']*')/g;
 const GIT = String.raw`\bgit\b(?:\s+-{1,2}[\w-]+(?:[= ]\S+)?)*\s+`;
 // An option is not one: `find -type f`, `git log --grep`.
 const READER = String.raw`(?<![\w-])(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|od|base64|[efz]?grep|rg|ag|findstr|sed|awk|cut|sort|tac|rev|fold|paste|dd|diff|cmp|comm|hexdump|jq|yq|vim?|nano|certutil|Get-Content|gc|Select-String|sls|Format-Hex|ReadAll(?:Text|Lines|Bytes)|OpenRead|OpenText|StreamReader)\b`;
@@ -84,10 +87,18 @@ const PUBLISHED_FILE = /\s(?:-F|-f|--field|--file|--env-file|--body-file|--notes
 const UPLOAD = String.raw`\bgh\s+(?:gist\s+(?:create|edit)|release\s+(?:create|upload))\b`;
 const LOOP = String.raw`\bfor(?:each)?\s*\(?\s*\$?\w+\s+in\b`;
 /**
- * The quoted pattern of a search, the first text after its options: `grep -rn '.env' docs` looks for
- * the word. The value of an option (`--include '.env'`) and a text that runs a command do not count.
+ * The quoted pattern of a search: `grep -rn '.env' docs` looks for the word. It leaves the command
+ * before the judgment, so it counts only when it cannot be a file: the search is the step's program,
+ * every option before it is a known one that takes no other text, and no `-e`, `-f`, `--regexp` or
+ * `--file`, before or after, gives the pattern instead.
  */
-const SEARCH_PATTERN = /(?<![\w-])((?:[ef]?grep|rg)(?:\s+-[\w-]+(?:=\S+)?(?:\s+\d+(?=\s))?)*)(?<!\s(?:-g|--i?glob|--include|--exclude|--exclude-dir|-t|--type|-[a-z]*[ef]|--regexp|--file|--files))\s+(?:"(?:[^"\\$`]|\\.)*"|'[^']*')(?=\s+[^\s|;&>])/g;
+const SEARCH_PROGRAM = String.raw`(?<=(?:^|(?<![\\\x60])[\n;|&(])[ \t]*(?:git[ \t]+)?)(?:[efz]?grep|rg)`;
+const SEARCH_OPTION = String.raw`-(?:[abchHiIlLnopqrRsSuUvwxzEFP]*[ABCm][ \t]*\d+|[abchHiIlLnopqrRsSuUvwxzEFP]+|\d+|-(?:line-number|ignore-case|recursive|files-with-matches|count|word-regexp|fixed-strings|only-matching|hidden|no-heading|(?:color|include|exclude|exclude-dir|glob)=[^\s"']+))`;
+const PATTERN_ELSEWHERE = String.raw`(?:[^\n\\\x60]|[\\\x60][\s\S])*?\s["'\\]?-(?:[a-zA-Z0-9]*[ef]|-(?:reg|fi))`;
+const SEARCH_PATTERN = new RegExp(
+	String.raw`(${SEARCH_PROGRAM}(?:[ \t]+${SEARCH_OPTION})*)[ \t]+(?:"(?:[^"\\$\x60]|\\.)*"|'[^']*')(?=[ \t]+[^\s|;&>])(?!${PATTERN_ELSEWHERE})`,
+	"g",
+);
 /** A file fed to a program: `tee x < .env`. A heredoc's `<<` is not one. */
 const INPUT_FILE = /(?<!<)<\s*("[^"]*"|'[^']*'|[^\s"'<>|;&)]+)/g;
 /** `cp .env{,.bak}` names the source and the target at once; `.env{.example,}` starts at the example. */
@@ -100,7 +111,9 @@ const COMPARED_TEXT = /(?:\b(?:includes|startsWith|endsWith|indexOf|match|test|h
 // A `.env` loaded to run something is fine; printing the variables it leaves is not.
 const LOADS_ENV = String.raw`(?:(?:^|[\s({])(?:source|\.)(?=\s)|--env-file(?:-if-exists)?(?=[\s=]))`;
 const PRINTS_ENV = /^[\s({]*(?:env|printenv(?:\s+\w+)?|export\s+-p|declare\s+-x|set|(?:Get-ChildItem|gci|dir|ls)\s+env:\S*)[\s)}]*$/i;
-const RUNS_PRINT_ENV = String.raw`\s(?:env|printenv)(?=\s|$)|\s-(?:p|pe|-print)\s[^\n]*?process\.env|console\.\w+\(\s*(?:JSON\.stringify\(\s*)?process\.env`;
+/** `echo $DATABASE_URL`; `${KEY:+set}` and `${#KEY}` only say whether it is there. */
+const PRINTS_SECRET_VARIABLE = /\b(?:echo|printf)\b.*\$(?:\{\w*(?:KEY|TOKEN|SECRET|PASS|_URL|DSN)\w*(?!\w|:?\+)|\w*(?:KEY|TOKEN|SECRET|PASS|_URL|DSN))/;
+const RUNS_PRINT_ENV =String.raw`\s(?:env|printenv)(?=\s|$)|\s-(?:p|pe|-print)\s[^\n]*?process\.env|console\.\w+\(\s*(?:JSON\.stringify\(\s*)?process\.env`;
 /** What an option leaves out of a copy or a list is not read; `-ErrorAction` takes a value. */
 const EXCLUSION = /\s(?:--exclude(?:-dir)?[= ]|\/X[FD]\s+|(?:-not|!)\s+-\w+\s+|-(?:ErrorAction|EA)\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi;
 /** Options that mean it only in one program: what `zip` leaves out, and the key `ssh` signs in with. */
@@ -113,7 +126,8 @@ const CHANGE_FOLDER = /^[\s({]*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(
 /** @typedef {{ pattern: RegExp, quoted?: boolean, reason: string }} FloorRule */
 
 const SECRET_REASON = "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent. Do not wait: `.env.example` has the names, `test -f` says whether a file exists, and `--env-file` or `source` loads it to run something. If the value matters, go on with the rest and report it.";
-const RETRY = "Do not wait for the user: repeat the command, one at a time and shorter.";
+const TOKEN_REASON = "it prints a key or a session token: the user reads it, never the agent. To hand a token to a program, `GH_TOKEN=$(gh auth token) <command>` passes.";
+const RETRY ="Do not wait for the user: repeat the command, one at a time and shorter.";
 const SEARCH_REASON = "`grep -r` over the whole home or `~/.claude` also prints the hidden session files: use `rg`, which skips them, or name a subfolder.";
 
 /** @type {FloorRule[]} */
@@ -136,9 +150,21 @@ export const FLOOR_RULES = [
 		reason: "formatting or wiping a disk is the user's, by hand.",
 	},
 	{
+		pattern: /\b(?:echo|printf|Write-(?:Output|Host))\b.*\$(?:env:)?(?:\{(?:env:)?(?:GH|GITHUB)_TOKEN(?!\w|:?\+)|(?:GH|GITHUB)_TOKEN\b)|\bprintenv\s+(?:GH|GITHUB)_TOKEN\b|^\$env:(?:GH|GITHUB)_TOKEN$/i,
+		quoted: true,
+		reason: TOKEN_REASON,
+	},
+	{
+		// Between quotes only a print or a shell shows it; `curl -H "… $(gh auth token)"` sends it.
+		pattern: /\b(?:echo|printf|Write-(?:Output|Host))\b.*\(\s*gh(?:\.exe)?\s+auth\s+token\b|\b(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?\s(?:.*\s)?-\w*c\w*\s+["']\s*gh(?:\.exe)?\s+auth\s+token\b/i,
+		quoted: true,
+		reason: TOKEN_REASON,
+	},
+	{
 		// `GH_TOKEN=$(gh auth token) <command>` hands the token to a program and prints nothing.
-		pattern: /(?<![(=]\s*)\bgh(?:\.exe)?\s+auth\s+token\b|\bgh(?:\.exe)?\s+auth\s+status\b.*\s(?:-[a-z]*t|--show-token)\b|\bgit\b.*\scredential(?:-[\w-]+)?\s+(?:fill|get)\b|\bgpg2?(?:\.exe)?\b.*\s--export-secret-(?:sub)?keys?\b|\bsecurity\s+(?:find-[\w-]+-password|dump-keychain)\b|\bsecret-tool\s+(?:lookup|search)\b/i,
-		reason: "it prints a key or a session token: the user reads it, never the agent. To hand a token to a program, `GH_TOKEN=$(gh auth token) <command>` passes.",
+		// So does keeping it in `GH_TOKEN` or `GITHUB_TOKEN`, whose print a rule above denies.
+		pattern: /(?<!\b\w+=\$\(\s*(?=[^)]{0,200}\)\s+(?!(?:env|printenv|set|echo|printf)\b)\S))(?<!(?:^|\bexport\s+|\$env:)(?:GH|GITHUB)_TOKEN\s*=\s*\$?\(\s*(?=[^)]{0,200}\)\s*$))\bgh(?:\.exe)?\s+auth\s+token\b|\bgh(?:\.exe)?\s+auth\s+status\b.*\s(?:-[a-z]*t|--show-token)\b|\bgit\b.*\scredential(?:-[\w-]+)?\s+(?:fill|get)\b|\bgpg2?(?:\.exe)?\b.*\s--export-secret-(?:sub)?keys?\b|\bsecurity\s+(?:find-[\w-]+-password|dump-keychain)\b|\bsecret-tool\s+(?:lookup|search)\b/i,
+		reason: TOKEN_REASON,
 	},
 ];
 
@@ -264,7 +290,7 @@ function isLoadedAndPrinted(steps, secret) {
 	const loaded = steps.findIndex((step) => hasInOrder(step, LOADS_ENV, secret));
 	if (loaded === -1) return false;
 	return (
-		steps.slice(loaded + 1).some((step) => PRINTS_ENV.test(step)) ||
+		steps.slice(loaded + 1).some((step) => PRINTS_ENV.test(step) || PRINTS_SECRET_VARIABLE.test(step)) ||
 		steps.some((step) => hasInOrder(step, LOADS_ENV, secret, RUNS_PRINT_ENV))
 	);
 }
@@ -310,6 +336,33 @@ function isHiddenHomeSearch(step) {
 	);
 }
 
+/** A path that starts at a drive, the home or a variable; any other hangs from the current folder. */
+const FULL_PATH = /^(?:[~$%/\\]|[a-z]:)/i;
+/** A path in a command, quotes and all, but not an option. */
+const RELATIVE_WORD = /(?<=\s)(["']?)(?![-~$%/\\]|[a-z]:)([\w.][^\s"'|;&<>(){}]*)\1(?=[\s)]|$)/gi;
+
+/**
+ * The folder after a `cd`, written whole when the one before is known.
+ * @param {string} folder @param {string} change What the `cd` names.
+ */
+function enterFolder(folder, change) {
+	const target = change.replace(/["']/g, "").replace(/[\\/]+$/, "");
+	return folder === "" || FULL_PATH.test(target) ? target : `${folder}/${target.replace(/^\.[\\/]/, "")}`;
+}
+
+/**
+ * A pipeline with the paths that are secret from its folder written whole: after
+ * `cd ~/.config/Code`, `cp -r Backups x` does not say whose `Backups` it is, and in a project that
+ * name is nobody's secret.
+ * @param {string} pipeline @param {string} folder @param {RegExp} isSecret
+ */
+function writeSecretPaths(pipeline, folder, isSecret) {
+	return pipeline.trim().replace(RELATIVE_WORD, (text, _quote, word) => {
+		const whole = word === "." ? `"${folder}"` : `"${folder}/${word.replace(/^\.[\\/]/, "")}"`;
+		return isSecret.test(` ${whole}`) ? whole : text;
+	});
+}
+
 /**
  * Whether a command takes a secret out in more than one step, from inside its folder after a `cd`,
  * or in a loop over its files. The readers that name the secret are a rule of their own.
@@ -318,7 +371,7 @@ function isHiddenHomeSearch(step) {
  */
 function hasIndirectSecretRead(command, secret) {
 	const isSecretFolder = new RegExp(secret, "i");
-	const isWholeFolder = new RegExp(String.raw`^["']?${WHOLE_FOLDER}["']?$`, "i");
+	const isSecretOrWhole = new RegExp(`${secret}|${WHOLE_FOLDER}`, "i");
 	const startsTaking = new RegExp(String.raw`^[\s({]*(?:${TAKER}|${PACKER})`, "i");
 	return splitBothWays(command, PIPELINE_END).some((pipelines) => {
 		let folder = "";
@@ -329,14 +382,18 @@ function hasIndirectSecretRead(command, secret) {
 			if (hasInOrder(pipeline, String.raw`^\s*for\s+\w+\s+in\b`, secret)) isLooping = true;
 			const target = CHANGE_FOLDER.exec(pipeline)?.[1]?.trim();
 			if (target !== undefined) {
-				folder = target;
+				folder = enterFolder(folder, target);
 				return false;
 			}
 			if (isSecretFolder.test(folder)) {
 				if (startsTaking.test(pipeline) || hasInOrder(pipeline, LISTER, OPENS_LISTED)) return true;
 				if (hasInOrder(pipeline, LISTER, RUNS_ON_LISTED, TAKER)) return true;
 			}
-			if (isWholeFolder.test(folder) && hasInOrder(pipeline, READER, String.raw`[\s"'\\/](?:History|Backups)[\\/]`)) return true;
+			if (FULL_PATH.test(folder) && !isSecretFolder.test(folder)) {
+				const whole = writeSecretPaths(pipeline, folder, isSecretOrWhole);
+				const isChanged = whole !== pipeline.trim();
+				if (isChanged && (whole.split("|").some((step) => hasInOrder(step, READER, secret)) || isIndirectSecretRead(whole, secret))) return true;
+			}
 			return isIndirectSecretRead(pipeline, secret);
 		});
 	});
