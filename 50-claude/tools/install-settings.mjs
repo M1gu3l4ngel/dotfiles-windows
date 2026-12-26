@@ -2,14 +2,17 @@
 // @ts-check
 // Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: the hooks
 // and deny/ask rules it lacks, the guard hooks' onFailure and matcher, and the template's
-// attribution. It also takes out the hooks this layer retired, whose files no longer exist.
+// attribution. It also takes out the hooks of ~/.claude whose file is gone, such as one this layer
+// stopped shipping.
 //
 // Claude Code only runs a hook registered in that file, and it is local (it holds the user's home
 // and whatever Claude Code writes on each machine), so it is merged, never linked. One script for
 // every system: install.ps1 here and install.sh in dotfiles-parrot both call it.
 //
-// Usage: node install-settings.mjs [--check] [--settings <file>] [--template <file>] [--home <dir>]
-// --check reports and changes nothing; the exit code is 1 when something is missing.
+// Usage: node install-settings.mjs [--check | --uninstall] [--settings <file>] [--template <file>]
+//        [--home <dir>]
+// --check reports and changes nothing; the exit code is 1 when something is missing. --uninstall
+// adds nothing: once the links are gone, it takes out the hooks and status line they served.
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,16 +20,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-const HOME_PLACEHOLDER = "REEMPLAZA_RUTA_HOME";
+const HOME_PLACEHOLDER = "REPLACE_WITH_HOME";
 const BACKUP_SUFFIX = ".pre-dotfiles.bak";
-
-/** Hooks this layer registered once and no longer ships, relative to the home folder. */
-const RETIRED_HOOKS = [
-	".claude/hooks/block-forbidden-commands.mjs",
-	".claude/panel/hooks/panel-record-publish.mjs",
-	".claude/panel/hooks/panel-remind-refresh.mjs",
-	".claude/panel/hooks/panel-session-start.mjs",
-];
 
 /**
  * The template's text with this machine's home in place of the placeholder. Forward slashes, so
@@ -40,26 +35,45 @@ export function fillTemplate(templateText, home) {
 }
 
 /**
- * Takes the retired hooks out of `settings`: their files are gone, so each one would fail on every
- * call it still listens to. Only the exact files under this home count, never another hook of the
- * machine. A group left without hooks goes too. Returns what it removed.
+ * The file under `<home>/.claude/` a command runs, when it no longer exists; null for any other
+ * command, whatever it runs.
+ *
+ * @param {unknown} command
+ * @param {string} home
+ * @returns {string | null}
+ */
+function findGoneFile(command, home) {
+	const text = String(command).replaceAll("\\", "/");
+	const base = `${home.replaceAll("\\", "/")}/.claude/`;
+	const start = text.indexOf(base);
+	if (start === -1) return null;
+	const rest = /^[^"']+?\.\w+(?=["'\s]|$)/.exec(text.slice(start + base.length))?.[0];
+	return rest && !existsSync(base + rest) ? base + rest : null;
+}
+
+/**
+ * Takes out of `settings` the hooks whose file under `~/.claude` is gone: each one would fail on
+ * every call it listens to, and one with `"onFailure": "block"` would stop them all. A hook the
+ * template registers stays, since its link may only be missing. A group left without hooks goes
+ * too. Returns what it removed.
  *
  * @param {any} settings Changed in place.
+ * @param {any} template
  * @param {string} home
  * @returns {string[]}
  */
-export function removeRetiredHooks(settings, home) {
+export function removeDeadHooks(settings, template, home) {
 	const removed = [];
-	const retired = RETIRED_HOOKS.map((file) => `${home.replaceAll("\\", "/")}/${file}`);
+	const shipped = JSON.stringify(template.hooks ?? {});
 	for (const [event, groups] of Object.entries(settings.hooks ?? {})) {
 		const kept = [];
 		for (const group of groups) {
 			const hooks = group.hooks ?? [];
 			const live = hooks.filter((/** @type {any} */ hook) => {
-				const command = String(hook.command).replaceAll("\\", "/");
-				const file = retired.find((candidate) => command.includes(candidate));
-				if (file) removed.push(`${event}: ${path.posix.basename(file)}`);
-				return !file;
+				const file = findGoneFile(hook.command, home);
+				if (!file || shipped.includes(file)) return true;
+				removed.push(`${event}: ${path.posix.basename(file)}`);
+				return false;
 			});
 			if (live.length === hooks.length) kept.push(group);
 			else if (live.length > 0) kept.push({ ...group, hooks: live });
@@ -109,8 +123,8 @@ export function addMissingHooks(settings, template) {
  * Gives each template hook the machine already registers the template's `onFailure`, and its group
  * the template's matcher when every hook in that group is one of the template group's. Unlike
  * `addMissingHooks`, it overwrites: these say when a guard stops a call and which tools it sees,
- * and a machine that kept the old values would let a broken guard or the panel's terminal through
- * (Core #1348). A group with hooks of its own keeps its matcher. Returns what it set.
+ * and a machine that kept the old values would let a broken guard or the app's terminal through.
+ * A group with hooks of its own keeps its matcher. Returns what it set.
  *
  * @param {any} settings Changed in place.
  * @param {any} template
@@ -192,6 +206,43 @@ function timestamp() {
 }
 
 /**
+ * Writes the settings, after a dated backup of the file they replace. Returns the backup's path.
+ *
+ * @param {string} settingsPath
+ * @param {any} settings
+ */
+function writeWithBackup(settingsPath, settings) {
+	const backup = `${settingsPath}${BACKUP_SUFFIX}.${timestamp()}`;
+	copyFileSync(settingsPath, backup);
+	// UTF-8 without a BOM: Claude Code does not read the file if it starts with one.
+	writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+	return backup;
+}
+
+/**
+ * Takes out what the layer's links served, once they are gone: the hooks and the status line whose
+ * file no longer exists. A file the uninstaller restored from its backup keeps its entry.
+ *
+ * @param {{ settingsPath: string, home: string }} options
+ * @returns {{ ok: boolean, lines: string[] }}
+ */
+export function uninstallSettings({ settingsPath, home }) {
+	if (!existsSync(settingsPath)) return { ok: true, lines: ["No settings.json - skip"] };
+	const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
+	const removed = removeDeadHooks(settings, {}, home);
+	if (findGoneFile(settings.statusLine?.command, home)) {
+		delete settings.statusLine;
+		removed.push("statusLine");
+	}
+	if (removed.length === 0) return { ok: true, lines: ["No hook without its file - skip"] };
+	const backup = writeWithBackup(settingsPath, settings);
+	return {
+		ok: true,
+		lines: [`Hooks without their file removed: ${removed.join(", ")}`, `Backup of the previous file: ${backup}`],
+	};
+}
+
+/**
  * Creates or completes the settings file. With `check`, only reports.
  *
  * @param {{ settingsPath: string, templatePath: string, home: string, check?: boolean }} options
@@ -208,12 +259,12 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 
 	const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
 	const template = JSON.parse(templateText);
-	const retired = removeRetiredHooks(settings, home);
+	const dead = removeDeadHooks(settings, template, home);
 	const hooks = addMissingHooks(settings, template);
 	const guards = syncGuardHooks(settings, template);
 	const rules = addMissingPermissions(settings, template);
 	const attribution = applyAttribution(settings, template);
-	const changes = retired.length + hooks.length + guards.length + rules.length + attribution.length;
+	const changes = dead.length + hooks.length + guards.length + rules.length + attribution.length;
 
 	if (check) {
 		return {
@@ -222,9 +273,9 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 				hooks.length === 0
 					? "ok          Claude Code hooks registered"
 					: `MISSING     unregistered hooks: ${hooks.join(", ")}`,
-				retired.length === 0
-					? "ok          no retired hooks"
-					: `RETIRED     hooks still registered: ${retired.join(", ")}`,
+				dead.length === 0
+					? "ok          every hook has its file"
+					: `DEAD        hooks whose file is gone: ${dead.join(", ")}`,
 				guards.length === 0
 					? "ok          guard hooks stop on failure and see the template's tools"
 					: `MISSING     guard hook settings: ${guards.join(", ")}`,
@@ -244,14 +295,11 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 		};
 	}
 
-	const backup = `${settingsPath}${BACKUP_SUFFIX}.${timestamp()}`;
-	copyFileSync(settingsPath, backup);
-	// UTF-8 without a BOM: Claude Code does not read the file if it starts with one.
-	writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+	const backup = writeWithBackup(settingsPath, settings);
 	return {
 		ok: true,
 		lines: [
-			...(retired.length > 0 ? [`Retired hooks removed: ${retired.join(", ")}`] : []),
+			...(dead.length > 0 ? [`Hooks without their file removed: ${dead.join(", ")}`] : []),
 			...(hooks.length > 0 ? [`Hooks registered: ${hooks.join(", ")}`] : []),
 			...(guards.length > 0 ? [`Guard hooks set: ${guards.join(", ")}`] : []),
 			...(rules.length > 0 ? [`Rules added: ${rules.join(", ")}`] : []),
@@ -268,6 +316,7 @@ if (invoked === realpathSync(fileURLToPath(import.meta.url))) {
 	const { values } = parseArgs({
 		options: {
 			check: { type: "boolean", default: false },
+			uninstall: { type: "boolean", default: false },
 			settings: { type: "string", default: path.join(homedir(), ".claude", "settings.json") },
 			template: {
 				type: "string",
@@ -276,12 +325,14 @@ if (invoked === realpathSync(fileURLToPath(import.meta.url))) {
 			home: { type: "string", default: homedir() },
 		},
 	});
-	const result = installSettings({
-		settingsPath: values.settings,
-		templatePath: values.template,
-		home: values.home,
-		check: values.check,
-	});
+	const result = values.uninstall
+		? uninstallSettings({ settingsPath: values.settings, home: values.home })
+		: installSettings({
+				settingsPath: values.settings,
+				templatePath: values.template,
+				home: values.home,
+				check: values.check,
+			});
 	for (const line of result.lines) console.log(`  ${line}`);
 	process.exitCode = result.ok ? 0 : 1;
 }

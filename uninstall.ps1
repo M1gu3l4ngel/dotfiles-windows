@@ -6,7 +6,9 @@
 .DESCRIPTION
   For each symlink install.ps1 creates: if the target is a symlink to this repo, it removes it,
   and if a .pre-dotfiles.bak backup exists, it restores the original file. Anything else in the
-  target is left alone. It does not uninstall apps or touch environment variables or WSL.
+  target is left alone. Then it takes the hooks and the status line those links served out of
+  ~/.claude/settings.json, with a dated backup: a guard hook without its file would stop every
+  command. It does not uninstall apps or touch environment variables or WSL.
 
   The symlink map is shared with install.ps1 (lib/links.ps1).
 
@@ -85,6 +87,15 @@ if ($DryRun) { Write-Host "DRY-RUN MODE: nothing changes, report only." -Foregro
 foreach ($link in $Links) {
 	Uninstall-Symlink -Source $link.Source -Target $link.Target -Label $link.Label
 }
+
+Write-Host ""
+Write-Host "[Claude settings.json]" -ForegroundColor Magenta
+if ($DryRun) { Would 'would take the hooks and status line without a file out of ~/.claude/settings.json' }
+elseif (Get-Command node -ErrorAction SilentlyContinue) {
+	node "$DotfilesRoot\50-claude\tools\install-settings.mjs" --uninstall | ForEach-Object { Write-Host $_ -ForegroundColor Green }
+	if ($LASTEXITCODE -ne 0) { throw "install-settings.mjs failed (exit $LASTEXITCODE)" }
+}
+else { Write-Warning '  node not found: take the hooks out of ~/.claude/settings.json by hand, or its guards stop every command.' }
 
 Write-Host ""
 Write-Host "=== Uninstall complete ===" -ForegroundColor Magenta

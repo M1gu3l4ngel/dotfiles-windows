@@ -24,9 +24,36 @@ function Get-DotfilesLinkState {
 	if ($item.LinkType -ne 'SymbolicLink') { return 'foreign' }
 	$existing = [IO.Path]::GetFullPath(@($item.Target)[0])
 	if ($existing -ieq [IO.Path]::GetFullPath($Source)) { return 'ok' }
-	$root = [IO.Path]::GetFullPath($DotfilesRoot).TrimEnd('\') + '\'
-	if ($existing.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { return 'stale' }
+	if (Test-DotfilesPath -Path $existing -DotfilesRoot $DotfilesRoot) { return 'stale' }
 	return 'foreign'
+}
+
+function Test-DotfilesPath {
+	param(
+		[Parameter(Mandatory)][string]$Path,
+		[Parameter(Mandatory)][string]$DotfilesRoot
+	)
+	$root = [IO.Path]::GetFullPath($DotfilesRoot).TrimEnd('\') + '\'
+	return $Path.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)
+}
+
+# Links to something the repo no longer has: a piece that left the map leaves its link behind on
+# every machine that had it. Only the folders the map links into are read, and only a symlink into
+# this repo whose source is gone counts; one the map still names is 'stale' and is redone instead.
+function Get-DotfilesDeadLink {
+	param(
+		[Parameter(Mandatory)][object[]]$Links,
+		[Parameter(Mandatory)][string]$DotfilesRoot
+	)
+	$targets = @($Links | ForEach-Object { $_.Target })
+	$folders = $targets | ForEach-Object { Split-Path $_ -Parent } | Sort-Object -Unique
+	foreach ($folder in $folders) {
+		foreach ($item in @(Get-ChildItem -LiteralPath $folder -Force -Attributes ReparsePoint -ErrorAction SilentlyContinue)) {
+			if ($item.LinkType -ne 'SymbolicLink' -or $targets -contains $item.FullName) { continue }
+			$source = [IO.Path]::GetFullPath(@($item.Target)[0])
+			if ((Test-DotfilesPath -Path $source -DotfilesRoot $DotfilesRoot) -and -not (Test-Path -LiteralPath $source)) { $item }
+		}
+	}
 }
 
 function Get-DotfilesLink {

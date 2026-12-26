@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -13,8 +13,9 @@ import {
 	addMissingPermissions,
 	applyAttribution,
 	installSettings,
-	removeRetiredHooks,
+	removeDeadHooks,
 	syncGuardHooks,
+	uninstallSettings,
 } from "./install-settings.mjs";
 
 const dir = mkdtempSync(path.join(tmpdir(), "install-settings-"));
@@ -26,10 +27,10 @@ const template = {
 		PreToolUse: [
 			{
 				matcher: "Bash|PowerShell",
-				hooks: [{ type: "command", command: 'node "REEMPLAZA_RUTA_HOME/.claude/hooks/a.mjs"' }],
+				hooks: [{ type: "command", command: 'node "REPLACE_WITH_HOME/.claude/hooks/a.mjs"' }],
 			},
 		],
-		Stop: [{ hooks: [{ type: "command", command: 'node "REEMPLAZA_RUTA_HOME/.claude/hooks/b.mjs"' }] }],
+		Stop: [{ hooks: [{ type: "command", command: 'node "REPLACE_WITH_HOME/.claude/hooks/b.mjs"' }] }],
 	},
 };
 const templatePath = path.join(dir, "template.json");
@@ -44,7 +45,7 @@ test("a missing file is created with the real home, and --check only reports it"
 	installSettings({ settingsPath, templatePath, home: "C:\\Users\\x" });
 	const created = readFileSync(settingsPath, "utf8");
 	assert.match(created, /C:\/Users\/x\/\.claude\/hooks\/a\.mjs/);
-	assert.doesNotMatch(created, /REEMPLAZA_RUTA_HOME/);
+	assert.doesNotMatch(created, /REPLACE_WITH_HOME/);
 });
 
 test("hooks are added by event and file, into the group with the same matcher", () => {
@@ -58,39 +59,67 @@ test("hooks are added by event and file, into the group with the same matcher", 
 	assert.deepEqual(addMissingHooks(settings, template), []);
 });
 
-test("retired hooks are removed, with the group they leave empty, and the machine's own stay", () => {
-	const retired = { command: 'node "C:/Users/x/.claude/panel/hooks/panel-session-start.mjs"' };
-	const own = { command: 'node "C:/Users/x/.claude/hooks/session-sync.mjs"' };
-	const project = { command: 'node "D:/repo/.claude/hooks/block-forbidden-commands.mjs"' };
+/** A home folder, with a space and a dot in its name, that holds only `hooks/own.mjs`. */
+function createHome() {
+	const home = path.join(mkdtempSync(path.join(dir, "home-")), "a.b user");
+	mkdirSync(path.join(home, ".claude", "hooks"), { recursive: true });
+	writeFileSync(path.join(home, ".claude", "hooks", "own.mjs"), "");
+	/** @param {string} file */
+	const hook = (file) => ({ command: `node "${home.replaceAll("\\", "/")}/.claude/${file}"` });
+	return { home, hook };
+}
+
+test("a hook whose file is gone is removed, with the group it leaves empty, and any other stays", () => {
+	const { home, hook } = createHome();
+	const elsewhere = { command: 'node "D:/repo/.claude/hooks/gone.mjs"' };
+	const shipped = { hooks: { Stop: [{ hooks: [hook("hooks/unlinked.mjs")] }] } };
 	const settings = {
 		hooks: {
-			SessionStart: [{ matcher: "startup|clear", hooks: [retired, own] }],
+			SessionStart: [{ matcher: "startup|clear", hooks: [hook("hooks/gone.mjs"), hook("hooks/own.mjs")] }],
 			PostToolUse: [
-				{ matcher: "Artifact", hooks: [{ command: 'node "C:/Users/x/.claude/panel/hooks/panel-record-publish.mjs"' }] },
-				{ matcher: "Bash", hooks: [project] },
+				{ matcher: "Write", hooks: [hook("old/hooks/gone-too.mjs")] },
+				{ matcher: "Bash", hooks: [elsewhere] },
 			],
+			Stop: [{ hooks: [hook("hooks/unlinked.mjs")] }],
 		},
 	};
-	assert.deepEqual(removeRetiredHooks(settings, "C:\\Users\\x"), [
-		"SessionStart: panel-session-start.mjs",
-		"PostToolUse: panel-record-publish.mjs",
-	]);
+	assert.deepEqual(removeDeadHooks(settings, shipped, home), ["SessionStart: gone.mjs", "PostToolUse: gone-too.mjs"]);
 	assert.deepEqual(settings.hooks, {
-		SessionStart: [{ matcher: "startup|clear", hooks: [own] }],
-		PostToolUse: [{ matcher: "Bash", hooks: [project] }],
+		SessionStart: [{ matcher: "startup|clear", hooks: [hook("hooks/own.mjs")] }],
+		PostToolUse: [{ matcher: "Bash", hooks: [elsewhere] }],
+		Stop: [{ hooks: [hook("hooks/unlinked.mjs")] }],
 	});
-	assert.deepEqual(removeRetiredHooks(settings, "C:\\Users\\x"), []);
+	assert.deepEqual(removeDeadHooks(settings, shipped, home), []);
+});
+
+test("uninstalling takes out the hooks and status line whose links are gone, with a backup", () => {
+	const { home, hook } = createHome();
+	const settingsPath = path.join(home, ".claude", "settings.json");
+	const settings = {
+		model: "mine",
+		hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ ...hook("hooks/guard.mjs"), onFailure: "block" }, hook("hooks/own.mjs")] }] },
+		statusLine: { type: "command", ...hook("statusline.mjs") },
+	};
+	writeFileSync(settingsPath, JSON.stringify(settings));
+
+	assert.match(uninstallSettings({ settingsPath, home }).lines[0], /guard\.mjs, statusLine/);
+	assert.deepEqual(JSON.parse(readFileSync(settingsPath, "utf8")), {
+		model: "mine",
+		hooks: { PreToolUse: [{ matcher: "Bash", hooks: [hook("hooks/own.mjs")] }] },
+	});
+	assert.equal(readdirSync(path.dirname(settingsPath)).filter((f) => f.includes(".pre-dotfiles.bak.")).length, 1);
+	assert.match(uninstallSettings({ settingsPath, home }).lines[0], /skip/);
 });
 
 test("the template registers no hook file the layer does not ship", () => {
 	const layerDir = fileURLToPath(new URL("..", import.meta.url));
 	const text = readFileSync(path.join(layerDir, "settings.template.json"), "utf8");
-	const files = [...text.matchAll(/REEMPLAZA_RUTA_HOME\/\.claude\/([\w./-]+\.mjs)/g)].map((match) => match[1]);
+	const files = [...text.matchAll(/REPLACE_WITH_HOME\/\.claude\/([\w./-]+\.mjs)/g)].map((match) => match[1]);
 	assert.ok(files.length > 0);
 	for (const file of files) assert.ok(existsSync(path.join(layerDir, file)), file);
 });
 
-test("a registered guard takes the template's onFailure, and its group the matcher unless it holds hooks of its own (Core #1348)", () => {
+test("a registered guard takes the template's onFailure, and its group the matcher unless it holds hooks of its own", () => {
 	const guardTemplate = {
 		hooks: {
 			PreToolUse: [

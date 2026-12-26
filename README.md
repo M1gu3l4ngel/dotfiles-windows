@@ -224,7 +224,9 @@ without it, it reverts for real:
 .\uninstall.ps1
 ```
 
-It does not uninstall apps or touch environment variables or WSL.
+It also takes the hooks and the status line those links served out of
+`~/.claude/settings.json`, with a dated backup. It does not uninstall apps or
+touch environment variables or WSL.
 
 ## Troubleshooting
 

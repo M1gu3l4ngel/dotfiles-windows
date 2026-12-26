@@ -8,7 +8,8 @@
   <file>.pre-dotfiles.bak first (with a timestamp if that backup already exists, so no version is
   lost). It also creates ~/.claude/settings.json from 50-claude/settings.template.json, or adds the
   template's missing hooks and deny/ask rules and its attribution to an existing one, and turns on
-  githooks/post-merge so each git pull runs this script again.
+  githooks/post-merge so each git pull runs this script again. What the repo no longer ships goes
+  too: its links, and the Claude Code hooks whose file is gone.
 
   Creating symlinks needs Developer Mode (Settings -> System -> For developers) or an elevated
   shell; the script checks that before touching anything.
@@ -105,6 +106,15 @@ function Install-Symlink {
 	}
 }
 
+# Delete() removes only the link, never what it points to.
+function Uninstall-DeadLink {
+	foreach ($item in @(Get-DotfilesDeadLink -Links $Links -DotfilesRoot $DotfilesRoot)) {
+		$item.Delete()
+		Write-Host ""
+		Write-Host "Removed the link to a file the repo no longer has: $($item.FullName)" -ForegroundColor Cyan
+	}
+}
+
 # Claude Code only runs a hook registered in ~/.claude/settings.json, a local file that is merged,
 # never linked. The merge lives in 50-claude/tools/install-settings.mjs, shared with
 # dotfiles-parrot's install.sh, so both systems apply the same template the same way. Node arrives
@@ -145,6 +155,10 @@ function Test-Installation {
 		$color = if ($state -eq 'ok') { 'Green' } else { 'Red' }
 		Write-Host ('  {0,-11} {1}' -f $labels[$state], $link.Target) -ForegroundColor $color
 	}
+	foreach ($item in @(Get-DotfilesDeadLink -Links $Links -DotfilesRoot $DotfilesRoot)) {
+		$bad++
+		Write-Host ('  {0,-11} {1}' -f 'DEAD LINK', $item.FullName) -ForegroundColor Red
+	}
 	if (Get-Command node -ErrorAction SilentlyContinue) {
 		foreach ($line in @(node $SettingsTool --check)) {
 			$color = if ($line -match '^\s*ok\b') { 'Green' } else { 'Red' }
@@ -182,6 +196,7 @@ foreach ($link in $Links) {
 	Install-Symlink -Source $link.Source -Target $link.Target -Label $link.Label
 }
 
+Uninstall-DeadLink
 Install-ClaudeSetting
 Install-GitHook
 

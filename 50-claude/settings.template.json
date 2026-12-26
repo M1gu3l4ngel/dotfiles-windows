@@ -30,8 +30,8 @@
       {
         "matcher": "Bash|PowerShell|mcp__terminal__run_in_terminal",
         "hooks": [
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/block-shell-edits.mjs\"", "timeout": 10, "onFailure": "block" },
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/floor-guard.mjs\"", "timeout": 10, "onFailure": "block" }
+          { "type": "command", "command": "node \"REPLACE_WITH_HOME/.claude/hooks/block-shell-edits.mjs\"", "timeout": 10, "onFailure": "block" },
+          { "type": "command", "command": "node \"REPLACE_WITH_HOME/.claude/hooks/floor-guard.mjs\"", "timeout": 10, "onFailure": "block" }
         ]
       }
     ],
@@ -39,13 +39,13 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/reply-in-spanish.mjs\"", "timeout": 10 }
+          { "type": "command", "command": "node \"REPLACE_WITH_HOME/.claude/hooks/reply-in-spanish.mjs\"", "timeout": 10 }
         ]
       },
       {
         "matcher": "Bash|PowerShell",
         "hooks": [
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/follow-ci.mjs\"", "timeout": 30 }
+          { "type": "command", "command": "node \"REPLACE_WITH_HOME/.claude/hooks/follow-ci.mjs\"", "timeout": 30 }
         ]
       }
     ],
@@ -53,22 +53,22 @@
       {
         "matcher": "startup|clear",
         "hooks": [
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/session-sync.mjs\"", "timeout": 60 }
+          { "type": "command", "command": "node \"REPLACE_WITH_HOME/.claude/hooks/session-sync.mjs\"", "timeout": 60 }
         ]
       }
     ],
     "Stop": [
       {
         "hooks": [
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/reply-in-spanish.mjs\"", "timeout": 10 },
-          { "type": "command", "command": "node \"REEMPLAZA_RUTA_HOME/.claude/hooks/follow-ci.mjs\"", "timeout": 60 }
+          { "type": "command", "command": "node \"REPLACE_WITH_HOME/.claude/hooks/reply-in-spanish.mjs\"", "timeout": 10 },
+          { "type": "command", "command": "node \"REPLACE_WITH_HOME/.claude/hooks/follow-ci.mjs\"", "timeout": 60 }
         ]
       }
     ]
   },
   "statusLine": {
     "type": "command",
-    "command": "node \"REEMPLAZA_RUTA_HOME/.claude/statusline.mjs\""
+    "command": "node \"REPLACE_WITH_HOME/.claude/statusline.mjs\""
   },
   "attribution": {
     "commit": "",
