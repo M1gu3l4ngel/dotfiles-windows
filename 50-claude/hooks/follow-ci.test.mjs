@@ -25,6 +25,22 @@ test("a push of tags only, or a dry run, starts no branch CI", () => {
 	assert.deepEqual(listPushDirs("git push -n origin main", "D:/x"), []);
 });
 
+test("deleting a branch starts no CI, unless the same push sends another", () => {
+	for (const args of ["origin --delete old", "--delete origin old", "-d origin old", "-qd origin a b", "origin :old", "origin ':old' :b 2>&1"]) {
+		assert.deepEqual(listPushDirs(`git push ${args}`, "D:/x"), [], args);
+	}
+	assert.deepEqual(listPushDirs("git push origin main :old", "D:/x"), ["D:/x"]);
+	assert.deepEqual(listPushDirs("git push origin HEAD:main", "D:/x"), ["D:/x"]);
+	assert.deepEqual(listPushDirs("git push origin plan-d", "D:/x"), ["D:/x"]);
+	assert.deepEqual(listPushDirs("git push", "D:/x"), ["D:/x"]);
+});
+
+test("the options of a command after a pipe are not the push's", () => {
+	assert.deepEqual(listPushDirs("git push origin main 2>&1 | tail -n 1", "D:/x"), ["D:/x"]);
+	assert.deepEqual(listPushDirs("git push origin main | cut -d x", "D:/x"), ["D:/x"]);
+	assert.deepEqual(listPushDirs("git push origin v0.3.2 2>&1 | tail -1", "D:/x"), []);
+});
+
 test("a branch whose name ends in -n is a push, and the folder of -C may be in single quotes", () => {
 	assert.deepEqual(listPushDirs("git push origin plan-n", "D:/x"), ["D:/x"]);
 	assert.deepEqual(listPushDirs("git -C 'D:/My repo' push origin main", "C:/x"), ["D:/My repo"]);

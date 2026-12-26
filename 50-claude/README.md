@@ -59,8 +59,8 @@ brain.
   [command guards](#command-guards).
 - **`follow-ci.mjs`** (after a tool, and before a turn ends): a push is finished only when its CI is
   green. The turn cannot end while the run of a pushed branch is queued, running or red. A later green
-  run on the same branch settles a red one. A tag push, or a commit with no run after two minutes, is
-  not followed.
+  run on the same branch settles a red one. A push that only sends tags or deletes branches, or a
+  commit with no run after two minutes, is not followed.
 - **`reply-in-spanish.mjs`** (same moments): warns Claude when what it last wrote is in English, and
   blocks a turn that ends in English. It ignores code, paths and identifiers.
 - **`session-sync.mjs`** (when a session starts): brings the repo and the company brain next to it

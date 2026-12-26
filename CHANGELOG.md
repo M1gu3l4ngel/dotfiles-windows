@@ -15,6 +15,11 @@ Notable changes to the project. The format follows
 
 - `repo-conventions` asks every repo with JavaScript or TypeScript to lint with Oxlint.
 
+### Fixed
+
+- `follow-ci.mjs` no longer waits for a run after a push that only deletes branches, and follows one
+  whose output goes to a command with `-n`, as in `git push origin main | tail -n 1`.
+
 ## [2.0.0] - 2026-12-26
 
 The Claude Code layer protects the whole machine, any repo can use its tools, and the

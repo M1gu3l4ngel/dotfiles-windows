@@ -7,8 +7,8 @@
 // - PostToolUse: after a Bash or PowerShell command with `git push` of a branch, it records the
 //   repository and the commit pushed, and reminds Claude to watch that run.
 // - Stop: while a recorded run is queued, running or red, the turn does not end. A green run
-//   leaves the record, and so does a red one once a later run of its branch is green; a commit with no run after a few minutes (a repository without CI for that
-//   branch) leaves it too.
+//   leaves the record, and so does a red one once a later run of its branch is green; a commit with
+//   no run after a few minutes (a repository without CI for that branch) leaves it too.
 //
 // The record lives in the system's temp folder, one file per session. `stop_hook_active` avoids a
 // loop: after three blocks in a row for the same commits, Claude may stop, and says why.
@@ -42,8 +42,20 @@ export function toNativePath(dir) {
 }
 
 /**
+ * Whether the arguments of a `git push` only delete branches: `--delete`, `-d`, or nothing but
+ * `:branch` after the remote.
+ * @param {string} args
+ */
+function isDeletion(args) {
+	if (/\s(?:--delete|-[a-zA-Z]*d)(?=\s|$)/.test(args)) return true;
+	const [, ...refs] = args.split(/\s+/).filter((word) => word && !word.startsWith("-"));
+	return refs.length > 0 && refs.every((ref) => /^["']?:[^"']/.test(ref));
+}
+
+/**
  * The folders where a command pushed a branch: the folder of each `git push` is the last `cd`
- * before it, or `git -C <dir>`, or the session's folder. A push of tags only starts no branch CI.
+ * before it, or `git -C <dir>`, or the session's folder. A push that only sends tags or deletes
+ * branches starts no branch CI.
  * @param {string} command
  * @param {string} cwd
  * @returns {string[]}
@@ -58,9 +70,10 @@ export function listPushDirs(command, cwd) {
 		if (cd) current = toNativePath(cd[2] ?? cd[3] ?? cd[4] ?? current);
 		const push = /\bgit\s+(?:-C\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s+)?push\b(.*)$/.exec(segment);
 		if (!push) continue;
-		const args = push[4] ?? "";
+		// Up to a pipe or a redirection: `-n` in `| tail -n 1` is not an option of the push.
+		const args = (push[4] ?? "").split(/\||\s\d?&?>/)[0];
 		if (/--tags\b|\brefs\/tags\/|\s(v?\d+\.\d+\.\d+)\s*$/.test(args) && !/:/.test(args)) continue;
-		if (/\s(?:--dry-run|-n)(?=\s|$)/.test(args)) continue;
+		if (/\s(?:--dry-run|-n)(?=\s|$)/.test(args) || isDeletion(args)) continue;
 		const dir = push[1] ?? push[2] ?? push[3];
 		dirs.push(dir ? toNativePath(dir) : current);
 	}
