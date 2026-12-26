@@ -18,11 +18,11 @@ const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
 /** The quoted text of a message option: a commit's, or a pull request's or issue's. */
 const MESSAGE = /(\s(?:-[a-z]*m|--(?:message|title|body|notes))[= ]?)(?:"(?:[^"\\]|\\.)*"|'[^']*')/g;
 const GIT = String.raw`\bgit\b(?:\s+-{1,2}[\w-]+(?:[= ]\S+)?)*\s+`;
-// Readers and copiers: a secret leaves through its content, whatever prints or moves it.
-const READER = String.raw`\b(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|od|base64|grep|rg|sed|awk|cut|sort|cp|scp|copy|certutil|Get-Content|gc|Select-String|sls|Copy-Item|Format-Hex)\b`;
-// A real `.env` (not an `.example`), after a separator or a path segment (`dir\.env`, `.\.env`,
-// `..\.env`, `~\.env`); `'\.env'`, a search pattern, does not count.
-const ENV_FILE = String.raw`(?:^|[\s"'=/]|(?<=[\w.~])\\)\.env(?:\.(?!example\b)[\w-]+)*(?=$|[\s"';|&)])`;
+// An option is not one: `find -type f`, `git log --grep`.
+const READER = String.raw`(?<![\w-])(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|od|base64|grep|rg|sed|awk|cut|sort|certutil|Get-Content|gc|Select-String|sls|Format-Hex)\b`;
+// A real `.env` (not an `.example`), or several (`.env*`), after a separator or a path segment
+// (`dir\.env`, `.\.env`, `..\.env`, `~\.env`); `'\.env'`, a search pattern, does not count.
+const ENV_FILE = String.raw`(?:^|[\s"'=/<]|(?<=[\w.~])\\)\.env(?:\.(?!example\b)[\w-]+)*(?:\.?\*)?(?=$|[\s"';|&)])`;
 // Railway and Supabase keep their tokens in the home folder; a project's `.railway` is its code.
 // The token files are denied by name too, wherever the path starts: `../../.railway/config.json`.
 const TOKEN_FILE = String.raw`(?:^|[\s"'=\\/])\.(?:railway[\\/]config\.json|supabase[\\/]access-token)\b`;
@@ -35,7 +35,7 @@ const EDITOR_HISTORY = String.raw`(?:${EDITOR}|\.vscode-server(?:-insiders)?[\\/
 const PROGRAM_SETTINGS = String.raw`(?:\.config|APPDATA[%}]?|AppData[\\/]Roaming|Library[\\/]Application\\? Support)["']?[\\/]`;
 const EDITOR_COPY = String.raw`[\\/]${EDITOR_HISTORY}(?![\w.-])|(?<![\w.-])${EDITOR_HISTORY}[\\/]|${PROGRAM_SETTINGS}${EDITOR}[\\/]Backups(?![\w.-])`;
 // The folder itself or something in it; `'\.ssh'`, a search pattern, does not count.
-const SSH_FOLDER = String.raw`(?:\/|(?<=[\w.~}%])\\)\.ssh(?=[\\/"'\s]|$)|(?:^|[\s"'=])\.ssh[\\/]`;
+const SSH_FOLDER = String.raw`(?:\/|(?<=[\w.~}%])\\)\.ssh(?=[\\/"'\s)]|$)|(?:^|[\s"'=])\.ssh[\\/]`;
 const SECRET_PATH = String.raw`${EDITOR_COPY}|${SSH_FOLDER}|[\\/]\.gnupg\b|security-keys|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|${HOME}[\\/]\.(?:railway|supabase)\b|${TOKEN_FILE}|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
 // The root of a drive or the home folder, alone or with a trailing slash or `*`.
 const ROOT = String.raw`(?:[a-zA-Z]:|\/(?:mnt\/)?[a-zA-Z]?|~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)[\\/]?\*?(?=$|[\s"'])`;
@@ -45,9 +45,19 @@ const RECURSIVE_DELETE = String.raw`(?:\brm\s+(?:-\S+\s+)*-[a-zA-Z]*[rR]\S*(?:\s
 // them. A file named inside it, such as the editor's `settings.json`, is free.
 const SETTINGS_FOLDER = String.raw`(?:${HOME}[\\/](?:\.config|AppData(?:[\\/]Roaming)?|Library(?:[\\/]Application\\? Support)?)|\$env:APPDATA|\$\{?APPDATA\}?|%APPDATA%)["']?`;
 const WHOLE_FOLDER = String.raw`${SETTINGS_FOLDER}(?:[\\/]${EDITOR}(?:[\\/]User)?)?[\\/]?\*?(?=["']?(?:[\s)]|$))`;
-// A secret as the source of a copy: another argument follows it. As the target, nothing leaves.
-const THEN_TARGET = String.raw`[^\s"']*["']?\s+(?:-Dest|[^\s>|&-])`;
+// The home, or Claude's folder in it, whole: agents search there daily, and `rg` skips the hidden
+// files, where the sessions are. `grep -r` does not, so only that one is denied. It counts from the
+// start of a path: a project has a `src/users/list.ts`, and the `~` that ends a text is not one.
+const HOME_FOLDER = String.raw`(?<=[\s"'=])(?:(?<!\s)~|~(?!["'])|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%|(?:[a-z]:|\/(?:mnt\/)?[a-z])?[\\/](?:Users|home)[\\/][^\\/"'\s]+)["']?(?:[\\/]\.claude)?["']?[\\/]?(?=["']?(?:[\s)]|$))`;
+const SEARCHES_CONTENT = /\s(?:-[a-z]*r[a-z]*|--(?:dereference-)?recursive)(?=\s|$)/i;
+const SEARCHES_HIDDEN = /\s(?:--hidden|--no-ignore|-[a-z]*u[a-z]*|-\.)(?=\s|$)/;
+// A secret as the source of a copy: another argument follows it, or the target went first. As the
+// target, `cp .env.example .env`, nothing leaves.
+const THEN_TARGET = String.raw`[^\s"']*["']?\s+(?:-Dest|(?!\d?>)[^\s|&)}#-])`;
+const TARGET_FIRST = String.raw`\s(?:-t|--target-directory|-Destination)[\s=]+(?:"[^"]*"|'[^']*'|[^\s"']+)`;
+const COPIER = String.raw`\b(?:cp|scp|copy|Copy-Item)(?=\s)`;
 const MOVER = String.raw`\b(?:mv|Move-Item|robocopy|xcopy|rsync)(?=\s)`;
+const TAKER = String.raw`${READER}|${COPIER}|${MOVER}`;
 // `tar` whose first option has an `x` or a `t` takes files out or lists them.
 const PACKER = String.raw`\btar(?=\s+(?!-{0,2}[a-z]*[xt][a-z]*\s))|\b(?:zip|Compress-Archive)(?=\s)|\b7z\s+a(?=\s)`;
 const LISTER = String.raw`\b(?:Get-ChildItem|gci|dir|ls|Get-Item|gi|find|fd)(?=\s)`;
@@ -58,15 +68,24 @@ const RUNS_ON_LISTED = String.raw`\|\s*(?:xargs|ForEach-Object|foreach|%)(?=[\s{
 // A list of public keys, or of GPG's settings to find out why a signature fails, has no secret.
 const LISTS_PUBLIC = /\s-(?:Filter|Include|i?name)\s+["']?(?:\*\.pub|gpg(?:-agent)?\.conf)\b/i;
 const LISTS_BY_NAME = /\s-(?:Filter|Include|i?name|i?path)\s/i;
-const SEARCHES_BY_NAME = /\s(?:-g|--glob|--include|-t|--type|--files)\b/;
+/** A filter by name; `'*'` and an exclusion, `'!dist'`, leave the secrets in. */
+const SEARCHES_BY_NAME = /\s(?:--files\b|(?:-g|--glob|--include|-t|--type)[\s=]*(?!["']?(?:\*+["']?(?:\s|$)|!))["'\w*.])/;
 const IS_RECURSIVE = /\s(?:-[a-z]*[ra][a-z]*|--recursive|--archive)(?=\s|$)/i;
-/** What an option leaves out of a copy or a list: naming it there does not read it. */
-const EXCLUSION = /\s(?:--exclude(?:-dir)?[= ]|\/X[FD]\s+|(?:-not|!)\s+-\w+\s+)(?:"[^"]*"|'[^']*'|\S+)/gi;
-const CHANGE_FOLDER = /^\s*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+(.+)$/i;
+// What sends a file, and the options that name it: `curl -F f=@.env`, `gh issue create --body-file`.
+const SENDER = /\b(?:curl|wget|Invoke-RestMethod|irm|Invoke-WebRequest|iwr)\s/i;
+const SENT_FILE = /(?:@|\s(?:-T|--upload-file|--post-file|--body-file|-InFile)[\s=]+)("[^"]*"|'[^']*'|[^\s"',;]+)/gi;
+const PUBLISHER = /\bgh\s|\bgit\s[^\n]*?\b(?:commit|tag)\s/;
+const PUBLISHED_FILE = /\s(?:-F|--file|--body-file|--notes-file|--input)[\s=]*("[^"]*"|'[^']*'|[^\s"',;]+)/g;
+const GIST = String.raw`\bgh\s+gist\s+(?:create|edit)\b`;
+const LOOP = String.raw`\bfor(?:each)?\s*\(?\s*\$?\w+\s+in\b`;
+/** What an option leaves out of a copy or a list, or the key it signs in with, is not read. */
+const EXCLUSION = /\s(?:--exclude(?:-dir)?[= ]|\/X[FD]\s+|-x\s+|-i\s+(?=\S*\.ssh[\\/])|(?:-not|!)\s+-\w+\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi;
+const CHANGE_FOLDER = /^[\s({]*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+(.+)$/i;
 
 /** @typedef {{ pattern: RegExp, quoted?: boolean, reason: string }} FloorRule */
 
 const SECRET_REASON = "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent.";
+const SEARCH_REASON = "`grep -r` over the whole home or `~/.claude` also prints the hidden session files: use `rg`, which skips them, or name a subfolder.";
 
 /** @type {FloorRule[]} */
 export const FLOOR_RULES = [
@@ -109,7 +128,7 @@ export function listDeniedFolders(settings) {
  */
 function toFolderPattern(folder) {
 	const name = folder.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("/", String.raw`[\\/]`);
-	return String.raw`[\\/]${name}(?=[\\/"'\s]|$)|(?:^|[\s"'=])${name}[\\/]`;
+	return String.raw`[\\/]${name}(?=[\\/"'\s)]|$)|(?:^|[\s"'=])${name}[\\/]`;
 }
 
 const STEP_END = /[;&|\n]+/;
@@ -126,8 +145,13 @@ const PIPELINE_END = /;|(?<!>)&+|\|\||(?<!\|\s*)\n/;
  * @param {RegExp} end
  */
 function splitBothWays(command, end) {
-	const plain = command.replace(MESSAGE, (whole, option) => (/\$\(|`/.test(whole) ? whole : `${option}""`));
-	const text = command.replace(MESSAGE, '$1""');
+	const program = command.search(/\b(?:git|gh)\b/);
+	const dropMessages = (/** @type {RegExp} */ kept) =>
+		command.replace(MESSAGE, (whole, option, offset) =>
+			program === -1 || offset < program || kept.test(whole) ? whole : `${option}""`,
+		);
+	const plain = dropMessages(/\$\(|`/);
+	const text = dropMessages(/(?!)/);
 	const masked = text.replace(QUOTED, (quoted) => quoted.replace(/[;&|]/g, "_"));
 	let start = 0;
 	const unquoted = masked.split(end).map((part) => {
@@ -156,45 +180,81 @@ function hasInOrder(text, ...patterns) {
 }
 
 /**
- * Whether a pipeline takes a secret out without naming it to a reader: a list whose files the next
- * command opens, a move or a package, or a search or a copy of a whole folder that holds one.
+ * Whether a command sends a file that is a secret: only the options that name a file count, since a
+ * text may mention one.
+ * @param {string} step
+ * @param {string} secret The pattern of a secret's path.
+ */
+function isSecretSent(step, secret) {
+	const isSecret = new RegExp(secret, "i");
+	const options = [SENDER.test(step) ? SENT_FILE : null, PUBLISHER.test(step) ? PUBLISHED_FILE : null];
+	const files = options.flatMap((option) => (option ? [...step.matchAll(option)] : []));
+	return hasInOrder(step, GIST, secret) || files.some(([, file = ""]) => isSecret.test(` ${file.split("@").pop()}`));
+}
+
+/**
+ * Whether a pipeline takes a secret out without naming it to a reader: a copy, a move, a package or
+ * an upload, a list whose files the next command opens, or a search of a whole folder that holds one.
  * @param {string} pipeline
  * @param {string} secret The pattern of a secret's path.
  */
 function isIndirectSecretRead(pipeline, secret) {
 	const step = pipeline.replace(EXCLUSION, " ").trim();
-	const listed = LISTS_BY_NAME.test(step) ? secret : `${secret}|${WHOLE_FOLDER}`;
-	const isRecursive = IS_RECURSIVE.test(step);
+	const either = `(?:${secret}|${WHOLE_FOLDER})`;
+	const copied = IS_RECURSIVE.test(step) ? either : `(?:${secret})`;
+	const listed = LISTS_BY_NAME.test(step) ? secret : either;
+	const search = SEARCHES_CONTENT.test(step) ? String.raw`\b(?:rg|[ef]?grep)(?=\s)` : String.raw`\brg(?=\s)`;
 	return (
-		hasInOrder(step, MOVER, `(?:${secret}|${WHOLE_FOLDER})${THEN_TARGET}`) ||
-		hasInOrder(step, PACKER, `${secret}|${WHOLE_FOLDER}`) ||
+		hasInOrder(step, COPIER, `${copied}${THEN_TARGET}`) ||
+		hasInOrder(step, MOVER, `${either}${THEN_TARGET}`) ||
+		hasInOrder(step, `${COPIER}|${MOVER}`, TARGET_FIRST, copied) ||
+		hasInOrder(step, PACKER, either) ||
+		hasInOrder(step, LOOP, secret, TAKER) ||
 		(!LISTS_PUBLIC.test(step) &&
-			(hasInOrder(step, LISTER, listed, OPENS_LISTED) || hasInOrder(step, LISTER, listed, RUNS_ON_LISTED, READER))) ||
-		(isRecursive && hasInOrder(step, String.raw`\b(?:cp|Copy-Item)(?=\s)`, `${WHOLE_FOLDER}${THEN_TARGET}`)) ||
-		(!SEARCHES_BY_NAME.test(step) &&
-			hasInOrder(step, isRecursive ? String.raw`\b(?:rg|[ef]?grep)(?=\s)` : String.raw`\brg(?=\s)`, WHOLE_FOLDER))
+			(hasInOrder(step, LISTER, listed, OPENS_LISTED) || hasInOrder(step, LISTER, listed, RUNS_ON_LISTED, TAKER))) ||
+		(!SEARCHES_BY_NAME.test(step) && hasInOrder(step, search, WHOLE_FOLDER)) ||
+		isSecretSent(step, secret)
 	);
 }
 
 /**
- * Whether a command takes a secret out in more than one step, or from inside its folder after a
- * `cd`. The readers that name the secret are a rule of their own.
+ * Whether a step searches the content of the whole home, or of `~/.claude`, hidden files included.
+ * @param {string} step
+ */
+function isHiddenHomeSearch(step) {
+	if (SEARCHES_BY_NAME.test(step)) return false;
+	return (
+		(SEARCHES_CONTENT.test(step) && hasInOrder(step, String.raw`\b[ef]?grep(?=\s)`, HOME_FOLDER)) ||
+		(SEARCHES_HIDDEN.test(step) && hasInOrder(step, String.raw`\brg(?=\s)`, HOME_FOLDER))
+	);
+}
+
+/**
+ * Whether a command takes a secret out in more than one step, from inside its folder after a `cd`,
+ * or in a loop over its files. The readers that name the secret are a rule of their own.
  * @param {string} command
  * @param {string} secret The pattern of a secret's path.
  */
 function hasIndirectSecretRead(command, secret) {
 	const isSecretFolder = new RegExp(secret, "i");
 	const isWholeFolder = new RegExp(String.raw`^["']?${WHOLE_FOLDER}["']?$`, "i");
-	const startsReading = new RegExp(String.raw`^\s*${READER}`, "i");
+	const startsTaking = new RegExp(String.raw`^[\s({]*(?:${TAKER}|${PACKER})`, "i");
 	return splitBothWays(command, PIPELINE_END).some((pipelines) => {
 		let folder = "";
+		let isLooping = false;
 		return pipelines.some((pipeline) => {
+			if (isLooping && hasInOrder(pipeline, TAKER, String.raw`\$`)) return true;
+			if (/^\s*done\b/.test(pipeline)) isLooping = false;
+			if (hasInOrder(pipeline, String.raw`^\s*for\s+\w+\s+in\b`, secret)) isLooping = true;
 			const target = CHANGE_FOLDER.exec(pipeline)?.[1]?.trim();
 			if (target !== undefined) {
 				folder = target;
 				return false;
 			}
-			if (isSecretFolder.test(folder) && startsReading.test(pipeline)) return true;
+			if (isSecretFolder.test(folder)) {
+				if (startsTaking.test(pipeline) || hasInOrder(pipeline, LISTER, OPENS_LISTED)) return true;
+				if (hasInOrder(pipeline, LISTER, RUNS_ON_LISTED, TAKER)) return true;
+			}
 			if (isWholeFolder.test(folder) && hasInOrder(pipeline, READER, String.raw`[\s"'\\/](?:History|Backups)[\\/]`)) return true;
 			return isIndirectSecretRead(pipeline, secret);
 		});
@@ -217,7 +277,8 @@ export function findFloorRule(command, deniedFolders = []) {
 	);
 	if (rule) return rule;
 	const isRead = quotedSteps.some((step) => hasInOrder(step.trim(), READER, secret)) || hasIndirectSecretRead(command, secret);
-	return isRead ? { reason: SECRET_REASON } : null;
+	if (isRead) return { reason: SECRET_REASON };
+	return quotedSteps.some(isHiddenHomeSearch) ? { reason: SEARCH_REASON } : null;
 }
 
 /**
