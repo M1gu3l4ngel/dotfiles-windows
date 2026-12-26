@@ -15,6 +15,12 @@ Notable changes to the project. The format follows
 
 ### Fixed
 
+- The secret rules of `settings.template.json` hold on the whole machine: they had no anchor, so
+  they only protected the session's folder, and another project's `.env` could be read. A test
+  fails if one loses its anchor, and `install-settings.mjs` takes the old rules out. A project's
+  `.railway` and `.supabase` can be read; only those of the home folder hold tokens.
+- `floor-guard.mjs` takes the private folders to protect from `~/.claude/settings.json` instead of
+  naming one.
 - `follow-ci.mjs` and `session-sync.mjs` did nothing: Claude Code runs them through their link in
   `~/.claude/hooks`, and they compared that path with the real one. `linked-hooks.test.mjs` now
   runs every hook through a link.
@@ -110,7 +116,7 @@ Notable changes to the project. The format follows
   made Git Credential Manager ask which account to use.
 - The global command hook is now a universal floor, `50-claude/hooks/floor-guard.mjs`: it denies
   a forced push, `git reset --hard`, deleting a drive or the home folder, formatting a disk, and
-  reading or copying a secret through the shell. It knows no repo and reads no configuration:
+  reading or copying a secret through the shell. It knows no repo:
   each repo carries its own policy in its `.claude/`. It replaces `block-forbidden-commands.mjs`,
   and `hooks.local.example.json` goes with it.
 - `settings.template.json` denies reading a real `.env` (an `.example` still reads) and the token

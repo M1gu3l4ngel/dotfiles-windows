@@ -3,7 +3,7 @@
 // Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: the hooks
 // and deny/ask rules it lacks, the guard hooks' onFailure and matcher, and the template's
 // attribution. It also takes out the hooks of ~/.claude whose file is gone, such as one this layer
-// stopped shipping.
+// stopped shipping, and the secret rules the template replaced.
 //
 // Claude Code only runs a hook registered in that file, and it is local (it holds the user's home
 // and whatever Claude Code writes on each machine), so it is merged, never linked. One script for
@@ -161,8 +161,52 @@ export function syncGuardHooks(settings, template) {
 }
 
 /**
- * Adds to `settings` the template `deny` and `ask` rules it lacks. It never removes: each
- * machine's own rules stay, and a new safety rule in the template reaches every machine.
+ * The secret rules earlier templates shipped. Without `//` or `~/` they only held inside the
+ * session's folders, and the template's anchored rules replace them.
+ */
+const REPLACED_RULES = new Set([
+	"Read(**/.ssh/**)",
+	"Read(**/.gnupg/**)",
+	"Read(**/.password-store/**)",
+	"Read(**/.local/share/keyrings/**)",
+	"Read(**/.credentials.json)",
+	"Read(**/security-keys/**)",
+	"Read(**/id_rsa)",
+	"Read(**/id_ed25519)",
+	"Read(**/.railway/**)",
+	"Read(**/.supabase/**)",
+	"Read(**/gh/hosts.yml)",
+	"Read(**/GitHub CLI/hosts.yml)",
+	"Read(**/.env)",
+	"Read(**/.env.*)",
+	"Read(!**/.env.example)",
+	"Read(!**/.env.example/**)",
+	"Read(!**/*.example)",
+	"Read(**/*.pem)",
+	"Read(**/*.key)",
+]);
+
+/**
+ * Takes out of `settings` the `deny` and `ask` rules the template replaced. Returns what it removed.
+ *
+ * @param {any} settings Changed in place.
+ * @returns {string[]}
+ */
+export function removeReplacedRules(settings) {
+	const removed = [];
+	for (const kind of ["deny", "ask"]) {
+		const current = settings.permissions?.[kind] ?? [];
+		const replaced = current.filter((/** @type {string} */ rule) => REPLACED_RULES.has(rule));
+		if (replaced.length === 0) continue;
+		settings.permissions[kind] = current.filter((/** @type {string} */ rule) => !REPLACED_RULES.has(rule));
+		removed.push(...replaced.map((/** @type {string} */ rule) => `${kind}: ${rule}`));
+	}
+	return removed;
+}
+
+/**
+ * Adds to `settings` the template `deny` and `ask` rules it lacks. Each machine's own rules stay,
+ * and a new safety rule in the template reaches every machine.
  *
  * @param {any} settings Changed in place.
  * @param {any} template
@@ -262,9 +306,10 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 	const dead = removeDeadHooks(settings, template, home);
 	const hooks = addMissingHooks(settings, template);
 	const guards = syncGuardHooks(settings, template);
+	const replaced = removeReplacedRules(settings);
 	const rules = addMissingPermissions(settings, template);
 	const attribution = applyAttribution(settings, template);
-	const changes = dead.length + hooks.length + guards.length + rules.length + attribution.length;
+	const changes = [dead, hooks, guards, replaced, rules, attribution].flat().length;
 
 	if (check) {
 		return {
@@ -282,6 +327,9 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 				rules.length === 0
 					? "ok          template deny/ask rules"
 					: `MISSING     template rules: ${rules.join(", ")}`,
+				replaced.length === 0
+					? "ok          no rule the template replaced"
+					: `OLD         rules the template replaced: ${replaced.join(", ")}`,
 				attribution.length === 0
 					? "ok          no attribution lines in commits and PRs"
 					: "MISSING     attribution differs from the template",
@@ -302,6 +350,7 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 			...(dead.length > 0 ? [`Hooks without their file removed: ${dead.join(", ")}`] : []),
 			...(hooks.length > 0 ? [`Hooks registered: ${hooks.join(", ")}`] : []),
 			...(guards.length > 0 ? [`Guard hooks set: ${guards.join(", ")}`] : []),
+			...(replaced.length > 0 ? [`Old rules removed: ${replaced.join(", ")}`] : []),
 			...(rules.length > 0 ? [`Rules added: ${rules.join(", ")}`] : []),
 			...(attribution.length > 0 ? ["Attribution set: no lines in commits and PRs"] : []),
 			`Backup of the previous file: ${backup}`,

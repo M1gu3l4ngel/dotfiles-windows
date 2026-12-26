@@ -14,6 +14,7 @@ import {
 	applyAttribution,
 	installSettings,
 	removeDeadHooks,
+	removeReplacedRules,
 	syncGuardHooks,
 	uninstallSettings,
 } from "./install-settings.mjs";
@@ -22,7 +23,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "install-settings-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
 
 const template = {
-	permissions: { deny: ["Read(**/.ssh/**)", "Read(**/.gnupg/**)"], ask: ["Read(**/.env)"] },
+	permissions: { deny: ["Read(//**/.ssh/**)", "Read(//**/.gnupg/**)"], ask: ["Read(//**/.env)"] },
 	hooks: {
 		PreToolUse: [
 			{
@@ -165,14 +166,14 @@ test("a registered guard takes the template's onFailure, and its group the match
 	assert.equal(mixed.hooks.PreToolUse[0].matcher, "Bash");
 });
 
-test("rules are added, never removed", () => {
-	const settings = { permissions: { deny: ["Edit(//c/Windows/**)", "Read(**/.ssh/**)"] } };
+test("missing rules are added after the machine's own", () => {
+	const settings = { permissions: { deny: ["Edit(//c/Windows/**)", "Read(//**/.ssh/**)"] } };
 	const added = addMissingPermissions(settings, template);
-	assert.deepEqual(added, ["deny: Read(**/.gnupg/**)", "ask: Read(**/.env)"]);
+	assert.deepEqual(added, ["deny: Read(//**/.gnupg/**)", "ask: Read(//**/.env)"]);
 	assert.deepEqual(settings.permissions.deny, [
 		"Edit(//c/Windows/**)",
-		"Read(**/.ssh/**)",
-		"Read(**/.gnupg/**)",
+		"Read(//**/.ssh/**)",
+		"Read(//**/.gnupg/**)",
 	]);
 });
 
@@ -199,6 +200,26 @@ test("runs from the command line also through a link, as ~/.claude/tools is", ()
 			templatePath,
 		]);
 	assert.throws(run, (/** @type {any} */ error) => error.status === 1 && /MISSING/.test(String(error.stdout)));
+});
+
+test("every secret rule of the template holds outside the session's folder", () => {
+	const shipped = JSON.parse(readFileSync(new URL("../settings.template.json", import.meta.url), "utf8")).permissions;
+	const rules = [...shipped.deny, ...shipped.ask].filter((rule) => rule.startsWith("Read("));
+	assert.ok(rules.length > 0);
+	for (const rule of rules) assert.match(rule, /^Read\((?:\/\/|~\/)/, `${rule} has no // or ~/ anchor`);
+	assert.deepEqual(removeReplacedRules({ permissions: structuredClone(shipped) }), []);
+});
+
+test("the rules the template replaced go, and the machine's own stay", () => {
+	const own = ["Edit(//c/Windows/**)", "Read(**/vault/**)"];
+	const settings = { permissions: { deny: ["Read(**/.env.*)", ...own, "Read(!**/*.example)"], ask: ["Read(**/*.pem)"] } };
+	assert.deepEqual(removeReplacedRules(settings), [
+		"deny: Read(**/.env.*)",
+		"deny: Read(!**/*.example)",
+		"ask: Read(**/*.pem)",
+	]);
+	assert.deepEqual(settings.permissions, { deny: own, ask: [] });
+	assert.deepEqual(removeReplacedRules({}), []);
 });
 
 test("an existing file is completed with a backup, and a second run changes nothing", () => {

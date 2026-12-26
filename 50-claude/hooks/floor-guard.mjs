@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 // @ts-check
 // Global PreToolUse hook for Bash and PowerShell: the machine's universal floor, the few things no
-// repo and no session may do. It knows no project and reads no configuration: each repo carries
-// its own policy in its `.claude/`, and every matching hook runs, the most restrictive winning.
+// repo and no session may do. It knows no project: each repo carries its own policy in its
+// `.claude/`, and every matching hook runs, the most restrictive winning.
 // Secret files are denied to the read tool by `permissions.deny` in settings.json; this hook covers
 // what a permission pattern cannot express: a command's options, wherever they sit, and the shells
-// the read rules do not parse (PowerShell, `type`, a copy).
+// the read rules do not parse (PowerShell, `type`, a copy). It takes from that file the folders the
+// machine denies, so a private folder is named there and never in this public code.
 
-import { realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Quoted text: a commit message or a search pattern that names a rule does not run it. */
@@ -18,12 +21,18 @@ const READER = String.raw`\b(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|o
 // A real `.env` (not an `.example`), after a separator or a path segment (`dir\.env`, `.\.env`,
 // `..\.env`, `~\.env`); `'\.env'`, a search pattern, does not count.
 const ENV_FILE = String.raw`(?:^|[\s"'=/]|(?<=[\w.~])\\)\.env(?:\.(?!example\b)[\w-]+)*(?=$|[\s"';|&)])`;
-const SECRET_PATH = String.raw`[\\/]\.ssh[\\/]|[\\/]\.gnupg\b|security-keys|[\\/]Llaves\b|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|[\\/]\.railway\b|[\\/]\.supabase\b|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
+// Railway and Supabase keep their tokens in the home folder; a project's `.railway` is its code.
+const HOME = String.raw`(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%|[\\/](?:Users|home)[\\/][^\\/"']+)["']?`;
+const SECRET_PATH = String.raw`[\\/]\.ssh[\\/]|[\\/]\.gnupg\b|security-keys|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|${HOME}[\\/]\.(?:railway|supabase)\b|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
 // The root of a drive or the home folder, alone or with a trailing slash or `*`.
 const ROOT = String.raw`(?:[a-zA-Z]:|\/(?:mnt\/)?[a-zA-Z]?|~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)[\\/]?\*?(?=$|[\s"'])`;
 const RECURSIVE_DELETE = String.raw`(?:\brm\s+(?:-\S+\s+)*-[a-zA-Z]*[rR]\S*(?:\s+-\S+)*|\bRemove-Item\b(?=[^\n]*-Recurse)[^\n]*?|\b(?:rd|rmdir)(?=((?:\s+\/[sq])+))\1)`;
 
-/** @type {{ pattern: RegExp, quoted?: boolean, reason: string }[]} */
+/** @typedef {{ pattern: RegExp, quoted?: boolean, reason: string }} FloorRule */
+
+const SECRET_REASON = "it reads or copies a secret (a key, a token file or a real `.env`): the user reads it, never the agent.";
+
+/** @type {FloorRule[]} */
 export const FLOOR_RULES = [
 	{
 		pattern: new RegExp(String.raw`${GIT}push\b.*?(?:\s-[a-zA-Z]*f[a-zA-Z]*\b|\s--force\b|\s--force-with-lease\b|\s--force-if-includes\b|\s\+\S)`),
@@ -45,20 +54,46 @@ export const FLOOR_RULES = [
 	{
 		pattern: new RegExp(String.raw`${READER}.*?(?:${SECRET_PATH})`, "i"),
 		quoted: true,
-		reason: "it reads or copies a secret (a key, a token file or a real `.env`): the user reads it, never the agent.",
+		reason: SECRET_REASON,
 	},
 ];
+
+/**
+ * The folders the machine's settings deny at any depth: `Read(//**\/keys/**)` gives `keys`. A name
+ * with a wildcard is left to the read rule.
+ * @param {any} settings
+ * @returns {string[]}
+ */
+export function listDeniedFolders(settings) {
+	return (settings?.permissions?.deny ?? []).flatMap((/** @type {unknown} */ rule) => {
+		const folder = /^Read\((?:\/\/)?\*\*\/([^*]+)\/\*\*\)$/.exec(String(rule))?.[1];
+		return folder ? [folder] : [];
+	});
+}
+
+/**
+ * The rule against reading a folder: its name after a separator, or first in a relative path. The
+ * bare word is not a path, so a search for it passes.
+ * @param {string} folder
+ * @returns {FloorRule}
+ */
+function createFolderRule(folder) {
+	const name = folder.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("/", String.raw`[\\/]`);
+	const inPath = String.raw`[\\/]${name}(?=[\\/"'\s]|$)|(?:^|[\s"'=])${name}[\\/]`;
+	return { pattern: new RegExp(String.raw`${READER}.*?(?:${inPath})`, "i"), quoted: true, reason: SECRET_REASON };
+}
 
 /**
  * The floor rule a command breaks, or `null`. Each step (split at `;`, `&`, `|` and new lines) is
  * judged alone; quoted text counts only for the rules that look at paths, which are often quoted.
  * @param {string} command
+ * @param {string[]} [deniedFolders]
  */
-export function findFloorRule(command) {
+export function findFloorRule(command, deniedFolders = []) {
 	const unquoted = command.replace(QUOTED, '""');
 	const steps = (/** @type {string} */ text) => text.split(/[;&|\n]+/);
 	return (
-		FLOOR_RULES.find((rule) =>
+		[...FLOOR_RULES, ...deniedFolders.map(createFolderRule)].find((rule) =>
 			steps(rule.quoted ? command : unquoted).some((step) => rule.pattern.test(step.trim())),
 		) ?? null
 	);
@@ -66,14 +101,17 @@ export function findFloorRule(command) {
 
 /**
  * The hook's answer for a PreToolUse input: a `deny` with its reason, `null` to let it pass, or an
- * `ask` when the input cannot be read, so a broken hook never runs a command without the floor.
+ * `ask` when the input or the settings cannot be read, so a broken hook never runs a command
+ * without the floor.
  * @param {string} raw
+ * @param {string} [settingsPath]
  */
-export function decideFloor(raw) {
+export function decideFloor(raw, settingsPath = path.join(homedir(), ".claude", "settings.json")) {
 	try {
 		const command = JSON.parse(raw)?.tool_input?.command;
 		if (typeof command !== "string") return null;
-		const rule = findFloorRule(command);
+		const settings = existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, "utf8")) : {};
+		const rule = findFloorRule(command, listDeniedFolders(settings));
 		return rule && { decision: "deny", reason: rule.reason };
 	} catch (error) {
 		return { decision: "ask", reason: `the floor hook could not read the command (${String(error)}).` };

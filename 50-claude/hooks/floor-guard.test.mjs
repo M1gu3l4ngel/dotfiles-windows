@@ -2,8 +2,11 @@
 // A safety regex that stops matching gives no warning: it shows only after the damage.
 
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
-import { decideFloor, findFloorRule } from "./floor-guard.mjs";
+import { decideFloor, findFloorRule, listDeniedFolders } from "./floor-guard.mjs";
 
 /** @param {string} command */
 const decide = (command) => (findFloorRule(command) ? "deny" : "allow");
@@ -113,6 +116,61 @@ test("denies reading or copying a secret through the shell", () => {
 		],
 		"allow",
 	);
+});
+
+test("denies the Railway and Supabase folders of the home, not those of a project", () => {
+	assertAll(
+		[
+			"cat $HOME/.railway/config.json",
+			'cat "$HOME"/.railway/config.json',
+			"Get-Content $env:USERPROFILE\\.supabase\\access-token",
+			"type %USERPROFILE%\\.railway\\config.json",
+			"cat /c/Users/me/.railway/config.json",
+			'gc "C:\\Users\\Jane Doe\\.supabase\\access-token"',
+			"cat /home/me/.railway/config.json",
+		],
+		"deny",
+	);
+	assertAll(
+		[
+			"cat .railway/railway.ts",
+			"cat D:/work/app/.railway/railway.ts",
+			"Get-Content C:\\Users\\me\\app\\.railway\\railway.ts",
+		],
+		"allow",
+	);
+});
+
+test("everyday signing, GitHub and deploy commands pass", () => {
+	assertAll(
+		["git commit -S -m x", "gpg --list-secret-keys", "gh auth status", "gh pr list", "railway up", "railway status"],
+		"allow",
+	);
+});
+
+test("denies the folders the machine's settings deny", () => {
+	const settings = {
+		permissions: { deny: ["Read(//**/my.keys/**)", "Read(**/share/rings/**)", "Read(//**/a*/**)", "Read(//**/.env)", "Edit(//c/x/**)"] },
+	};
+	const folders = listDeniedFolders(settings);
+	assert.deepEqual(folders, ["my.keys", "share/rings"]);
+	assert.deepEqual(listDeniedFolders({}), []);
+	for (const command of ["cat D:/x/my.keys/a.txt", "cat my.keys/a.txt", "gc '..\\my.keys\\a'", "cat ~/share/rings/a"])
+		assert.ok(findFloorRule(command, folders), command);
+	for (const command of ["grep my.keys docs", "cat D:/x/my.keys-notes.md", "cat myxkeys/a", "ls D:/x/my.keys"])
+		assert.equal(findFloorRule(command, folders), null, command);
+});
+
+test("reads the denied folders from the settings file, and asks when it is broken", (t) => {
+	const dir = mkdtempSync(path.join(tmpdir(), "floor-guard-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const settingsPath = path.join(dir, "settings.json");
+	const raw = JSON.stringify({ tool_input: { command: "cat /x/vault/a" } });
+	assert.equal(decideFloor(raw, settingsPath), null);
+	writeFileSync(settingsPath, JSON.stringify({ permissions: { deny: ["Read(//**/vault/**)"] } }));
+	assert.equal(decideFloor(raw, settingsPath)?.decision, "deny");
+	writeFileSync(settingsPath, "{");
+	assert.equal(decideFloor(raw, settingsPath)?.decision, "ask");
 });
 
 test("asks when the input cannot be read and passes a tool without a command", () => {

@@ -22,7 +22,7 @@ means it runs on Windows and Linux.
 - **`skills/new-repo/`**: global skill (Spanish) that creates a well-built repo or completes an existing one: GitHub description and topics, `main` protection, license, README with a diagram, CHANGELOG, `CLAUDE.md`, formatting, CI and the organization's brain catalog. Its `docs-standard.md` is the documentation standard of every repo (which files each kind of repo carries, their section order and how they are written), with English templates in `templates/`. Company specifics live in each company's brain.
 - **`statusline.mjs`**: the status line (model, context in tokens, folder).
 - **`hooks/block-shell-edits.mjs`**: `PreToolUse` hook that enforces editing with Edit/Write: it blocks `sed -i`, redirections and heredocs, and lets temporary files through. Portable.
-- **`hooks/floor-guard.mjs`**: `PreToolUse` hook with the machine's universal floor: it denies a forced push, `git reset --hard`, deleting a drive or the home folder, formatting a disk, and reading or copying a secret (a key, a token file, a real `.env`) through the shell. It knows no repo and reads no configuration; each repo carries its own policy in its `.claude/`, and since every matching hook runs and the most restrictive wins, a repo can only add to the floor. It asks when it cannot read its input. Portable.
+- **`hooks/floor-guard.mjs`**: `PreToolUse` hook with the machine's universal floor: it denies a forced push, `git reset --hard`, deleting a drive or the home folder, formatting a disk, and reading or copying a secret (a key, a token file, a real `.env`) through the shell. It also denies the shell the folders that `~/.claude/settings.json` denies to the read tool. It knows no repo; each repo carries its own policy in its `.claude/`, and since every matching hook runs and the most restrictive wins, a repo can only add to the floor. It asks when it cannot read its input or those settings. Portable.
 - **`hooks/follow-ci.mjs`**: `PostToolUse` and `Stop` hook that finishes a push only when its CI is green: after a `git push` of a branch it records the repository and commit, and the turn cannot end while that run is queued, running or red. A later green run on the same branch settles a red one. A tag push, or a commit with no run after two minutes, is not followed. Portable.
 - **`hooks/reply-in-spanish.mjs`**: `PostToolUse` and `Stop` hook that keeps replies in Spanish: after each tool it warns Claude if what it last wrote is in English, and it blocks a turn that ends in English. It ignores code, paths and identifiers. Portable.
 - **`hooks/session-sync.mjs`**: `SessionStart` hook that puts the repo and the company brain next to it (`../brain`) at their remote's commit (a fast-forward of a clean clone; one with local work is only reported), and reports in red the commits due to be pushed and each workflow whose last run failed. In a repo whose settings leave `repo-defaults.md` out with `claudeMdExcludes`, it only updates the brain. A branch that follows no remote one is skipped. Portable.
@@ -32,7 +32,7 @@ means it runs on Windows and Linux.
 - **`tools/`**: shared scripts any repo or installer runs with `node`, each with its tests.
   - **`check-comments.mjs`** fails on a Spanish code comment and prints its exemptions; a repo configures it with `.claude/comments.json` ([comments](../docs/contributing/comments.md#the-check-in-any-repo)). Portable.
   - **`check-docs.mjs`** fails on a translated copy (`X.es.md`), a language selector, a broken link or anchor, or a table row over 120 characters. It leaves out every `CLAUDE.md` and `.claude/`; a repo adds its own with `--exclude`. Portable.
-  - **`install-settings.mjs`** creates `~/.claude/settings.json` from the template, or adds the hooks and `deny`/`ask` rules it lacks, gives the guard hooks the template's `onFailure` and matcher, and takes out the hooks of `~/.claude` whose file is gone, with a dated backup; `--check` only reports, and `--uninstall` only takes out what the removed links served. The installer of each system calls it (`install.ps1` here, `install.sh` in dotfiles-parrot). Portable.
+  - **`install-settings.mjs`** creates `~/.claude/settings.json` from the template, or adds the hooks and `deny`/`ask` rules it lacks, gives the guard hooks the template's `onFailure` and matcher, and takes out the hooks of `~/.claude` whose file is gone and the secret rules the template replaced, with a dated backup; `--check` only reports, and `--uninstall` only takes out what the removed links served. The installer of each system calls it (`install.ps1` here, `install.sh` in dotfiles-parrot). Portable.
 - **`entorno.template.md`** (a template, not linked): the sections of the local `~/.claude/entorno.md` (Spanish, like `CLAUDE.md`), valid on Windows and Linux, with no data from any machine.
 
 ## What is NOT versioned (stays local, per machine)
@@ -88,7 +88,13 @@ layer is the same on every machine:
 5. **Local files.** Create your `~/.claude/entorno.md` with that machine's details
    (not versioned), copying the sections of `entorno.template.md`.
 
-The secret patterns use `**/` (portable Windows/Linux) and contain no personal
-data. `deny` blocks keys, credentials, token files and real `.env` files outright;
-the `!` exceptions keep `.env.example` and other `*.example` files readable.
-`*.pem` and `*.key` stay in `ask`: some are public certificates.
+The secret patterns contain no personal data and work on Windows and Linux. Each one starts with
+`//**/`, any folder of the machine, or `~/`, the home folder: without that anchor a rule only holds
+inside the session's folders ([permissions](https://code.claude.com/docs/en/permissions#read-and-edit)),
+and a test fails if one loses it.
+
+- `deny` blocks keys, credentials, token files and real `.env` files. The `.env` files are listed by
+  name, so `.env.example` stays readable: a `!` exception does not reach an anchored rule.
+- `*.pem` and `*.key` stay in `ask`: some are public certificates.
+- To protect a private folder, add `Read(//**/<folder>/**)` to the `deny` of your own
+  `~/.claude/settings.json`. `floor-guard.mjs` reads it there and denies the folder to the shell too.
