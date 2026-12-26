@@ -2,7 +2,7 @@
 // A safety regex that stops matching gives no warning: it shows only after the damage.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -198,6 +198,23 @@ test("denies the folders the machine's settings deny", () => {
 	for (const command of ["cat D:/x/my.keys/a.txt", "cat my.keys/a.txt", "gc '..\\my.keys\\a'", "cat ~/share/rings/a"])
 		assert.ok(findFloorRule(command, folders), command);
 	for (const command of ["grep my.keys docs", "cat D:/x/my.keys-notes.md", "cat myxkeys/a", "ls D:/x/my.keys"])
+		assert.equal(findFloorRule(command, folders), null, command);
+});
+
+test("the template denies the history VS Code keeps of each file, on every system", () => {
+	const shipped = JSON.parse(readFileSync(new URL("../settings.template.json", import.meta.url), "utf8"));
+	const folders = listDeniedFolders(shipped);
+	for (const command of [
+		'Get-Content "$env:APPDATA\\Code\\User\\History\\1a2b\\x.env"',
+		"cat /c/Users/me/AppData/Roaming/Code/User/History/1a2b/x",
+		'cat "$HOME/Library/Application Support/Code/User/History/1a2b/x"',
+		"cat ~/Library/Application\\ Support/Code/User/History/1a2b/x",
+		"grep -r KEY ~/.config/Code/User/History",
+		"cp -r ~/.config/Code/User/History /tmp/x",
+		"cat ~/.vscode-server/data/User/History/1a2b/x",
+	])
+		assert.ok(findFloorRule(command, folders), command);
+	for (const command of ["cat ~/.config/Code/User/settings.json", "cat src/User/History/list.ts", "grep -rn 'User/History' docs"])
 		assert.equal(findFloorRule(command, folders), null, command);
 });
 

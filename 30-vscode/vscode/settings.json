@@ -33,6 +33,8 @@
 	// auto-saves ("afterDelay").
 	"files.autoSave": "onFocusChange",
 	"files.eol": "\n",
+	// Local history copies the whole file on each save: no copy of a file with secrets.
+	"workbench.localHistory.exclude": { "**/.env*": true },
 	"css.enabledLanguages": ["html"],
 	"explorer.confirmDragAndDrop": false,
 	"auto-close-tag.enableAutoCloseTag": true,

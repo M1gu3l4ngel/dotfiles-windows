@@ -24,6 +24,10 @@ Some extensions write connections and API keys into `settings.json`, which is
 versioned in a public repo. Review it before every commit (see
 [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
+`workbench.localHistory.exclude` keeps `.env*` files out of the
+[local history](https://code.visualstudio.com/docs/editing/userinterface). It does not
+delete the copies made before: `Local History: Delete All` does, for every file.
+
 ## Reload
 
 `Developer: Reload Window` from the command palette.

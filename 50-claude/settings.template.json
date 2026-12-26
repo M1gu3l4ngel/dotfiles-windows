@@ -21,7 +21,9 @@
       "Read(//**/.env.test)",
       "Read(//**/.env.staging)",
       "Read(//**/.env.production)",
-      "Read(//**/.env.*.local)"
+      "Read(//**/.env.*.local)",
+      "Read(//**/Code/User/History/**)",
+      "Read(//**/.vscode-server/data/User/History/**)"
     ],
     "ask": [
       "Read(//**/*.pem)",

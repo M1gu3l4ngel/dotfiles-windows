@@ -97,6 +97,8 @@ and a test fails if one loses it.
 
 - `deny` blocks keys, credentials, token files and real `.env` files. The `.env` files are listed by
   name, so `.env.example` stays readable: a `!` exception does not reach an anchored rule.
+- `deny` also blocks the local history of VS Code, which keeps whole copies of the files it saves under
+  another name: `Code/User/History` on Windows, macOS and Linux, and `.vscode-server` in WSL or over SSH.
 - `*.pem` and `*.key` stay in `ask`: some are public certificates.
 - To protect a private folder, add `Read(//**/<folder>/**)` to the `deny` of your own
   `~/.claude/settings.json`. `floor-guard.mjs` reads it there and denies the folder to the shell too.

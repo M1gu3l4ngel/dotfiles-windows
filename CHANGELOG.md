@@ -46,6 +46,8 @@ Notable changes to the project. The format follows
 
 ### Added
 
+- VS Code keeps no local history of `.env*` files, and `settings.template.json` denies Claude Code
+  the history folder on Windows, macOS, Linux and WSL: its copies carry another name.
 - `settings.template.json` turns off `bypassPermissions`, the mode that skips the permission checks,
   and `install-settings.mjs` sets it on every machine and reports it with `--check`.
 - `check-docs.mjs` checks the README's header (centered logo with a dark version, no `#` title,
