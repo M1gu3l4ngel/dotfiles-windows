@@ -133,6 +133,18 @@ test("denies the Railway and Supabase folders of the home, not those of a projec
 	);
 	assertAll(
 		[
+			"Get-Content ${env:USERPROFILE}\\.railway\\config.json",
+			"cat /root/.railway/config.json",
+			"cat ~ana/.railway/config.json",
+			"cat ../../../.railway/config.json",
+			"cd ~ && cat .railway/config.json",
+			"cat .supabase/access-token",
+			"gc '.supabase\\access-token'",
+		],
+		"deny",
+	);
+	assertAll(
+		[
 			"cat .railway/railway.ts",
 			"cat D:/work/app/.railway/railway.ts",
 			"Get-Content C:\\Users\\me\\app\\.railway\\railway.ts",
