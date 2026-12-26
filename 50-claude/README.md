@@ -30,6 +30,12 @@ means it runs on Windows and Linux.
 - **`check-budget.mjs`** (a script, not linked): counts the lines of what loads into a session's context (`CLAUDE.md`, the rules and the skill) and fails if they exceed their budget. Hooks and scripts never load, so they have no cap. Run by `tools/check.ps1` and CI; on its own, `node 50-claude/check-budget.mjs`. Portable.
 - **`links.json`** (data, not linked): the layer's links, with `source` relative to `50-claude/`, `target` relative to `~/.claude/`, and a `label`. `lib/links.ps1` here and `lib/links.sh` in dotfiles-parrot read it, so a new piece reaches both systems with one entry.
 - **`tools/`**: shared scripts any repo or installer runs with `node`, each with its tests.
+  - **`guard-log.mjs`** keeps the log of `floor-guard.mjs` and `block-shell-edits.mjs`, so a wrong
+    denial or a guard that fails can be found and repaired: one JSON line in
+    `~/.claude/guard-log.jsonl` per event, with `at`, `session`, `dir`, `hook`, `kind` (`denied` or
+    `failed`) and the `rule` or the kind of `error`. It never holds the command, which may carry a
+    secret. Past 512 KB it moves to `guard-log.1.jsonl`. A log that cannot be written changes
+    nothing in the answer. A guard that does not start, or that Claude Code stops, logs nothing.
   - **`check-comments.mjs`** fails on a Spanish code comment and prints its exemptions; a repo configures it with `.claude/comments.json` ([comments](../docs/contributing/comments.md#the-check-in-any-repo)). Portable.
   - **`check-docs.mjs`** fails on a translated copy (`X.es.md`), a language selector, a broken link or anchor, or a table row over 120 characters. It leaves out every `CLAUDE.md` and `.claude/`; a repo adds its own with `--exclude`. Portable.
   - **`install-settings.mjs`** creates `~/.claude/settings.json` from the template, or adds the hooks and `deny`/`ask` rules it lacks, gives the guard hooks the template's `onFailure` and matcher, turns off the mode that skips permissions, and takes out the hooks of `~/.claude` whose file is gone and the secret rules the template replaced, with a dated backup; `--check` only reports, and `--uninstall` only takes out what the removed links served. The installer of each system calls it (`install.ps1` here, `install.sh` in dotfiles-parrot). Portable.

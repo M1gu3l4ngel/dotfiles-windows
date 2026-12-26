@@ -43,7 +43,8 @@ test("every hook of the layer has an input here", () => {
 
 for (const [file, input] of Object.entries(INPUTS)) {
 	test(`${file} answers when it runs through its link`, () => {
-		const env = { ...process.env, PATH: "", Path: "", TEMP: dir, TMP: dir, TMPDIR: dir, CLAUDE_PROJECT_DIR: project };
+		// Its own home, so the guards do not write to the real log.
+		const env = { ...process.env, HOME: dir, USERPROFILE: dir, PATH: "", Path: "", TEMP: dir, TMP: dir, TMPDIR: dir, CLAUDE_PROJECT_DIR: project };
 		const { status, stdout, stderr } = spawnSync(process.execPath, [path.join(linkedDir, file)], {
 			env,
 			input: JSON.stringify(input),

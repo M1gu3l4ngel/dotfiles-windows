@@ -50,22 +50,24 @@ function psWriteTargetIsTemp(command) {
 }
 
 /**
- * What makes a command an edit through the shell, or null.
+ * What makes a command an edit through the shell, or null. The name goes to the log, so it stays
+ * the same and never holds the file.
  * @param {string} command
+ * @returns {{ name: string, detail: string } | null}
  */
 export function findViolation(command) {
 	const masked = unquoted(command);
-	if (IN_PLACE.test(masked)) return "in-place edit (sed -i, perl -i, awk -i inplace)";
-	if (HEREDOC_INTERPRETER.test(masked)) return "heredoc into an interpreter";
-	if (INLINE_CODE.test(masked) && INLINE_WRITE.test(command)) return "inline code that writes files";
-	if (PS_WRITERS.test(masked) && !psWriteTargetIsTemp(command)) return "cmdlet that writes a file";
+	if (IN_PLACE.test(masked)) return { name: "in-place-edit", detail: "in-place edit (sed -i, perl -i, awk -i inplace)" };
+	if (HEREDOC_INTERPRETER.test(masked)) return { name: "heredoc-code", detail: "heredoc into an interpreter" };
+	if (INLINE_CODE.test(masked) && INLINE_WRITE.test(command)) return { name: "inline-code-write", detail: "inline code that writes files" };
+	if (PS_WRITERS.test(masked) && !psWriteTargetIsTemp(command)) return { name: "cmdlet-write", detail: "cmdlet that writes a file" };
 	const target = redirectTargets(command).find((t) => t && !TEMP_TARGET.test(t));
-	if (target) return `redirection to ${target}`;
+	if (target) return { name: "redirection", detail: `redirection to ${target}` };
 	const tee = /\|\s*tee\s+(?:-a\s+)?([^\s;|&()]+)/d.exec(masked);
 	if (tee?.indices) {
 		// Read from the original, like a redirection's target: the mask hides a quoted path.
 		const file = command.slice(...tee.indices[1]).replaceAll(/^["']|["']$/g, "");
-		if (!TEMP_TARGET.test(file)) return `tee into ${file}`;
+		if (!TEMP_TARGET.test(file)) return { name: "tee-write", detail: `tee into ${file}` };
 	}
 	return null;
 }
@@ -94,23 +96,37 @@ const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) || 8000;
 // Run as the hook, not when a test imports it; by real path, since `~/.claude/hooks` links here.
 const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
 if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
-	setTimeout(() => {
+	let input = "";
+	/** @param {{ rule?: string, error?: unknown }} answer */
+	const log = async ({ rule, error }) => {
+		try {
+			// Loaded only here: a guard whose log is missing must still deny.
+			const { logGuardEvent, nameError } = await import("../tools/guard-log.mjs");
+			const outcome = rule ? { kind: /** @type {const} */ ("denied"), rule } : { kind: /** @type {const} */ ("failed"), error: nameError(error) };
+			logGuardEvent({ hook: "block-shell-edits.mjs", ...outcome }, input);
+		} catch {
+			// The answer is already written.
+		}
+	};
+	setTimeout(async () => {
 		writeDenial(`~/.claude/hooks/block-shell-edits.mjs did not finish in time. ${RETRY}`);
+		await log({ error: "timeout" });
 		process.exit(0);
 	}, GUARD_DEADLINE_MS).unref();
 
-	let input = "";
 	for await (const chunk of process.stdin) input += chunk;
 	try {
 		const violation = findViolation(String(JSON.parse(input).tool_input?.command ?? ""));
 		if (violation) {
 			writeDenial(
-				`Blocked by ~/.claude/hooks/block-shell-edits.mjs (${violation}). Files are ` +
+				`Blocked by ~/.claude/hooks/block-shell-edits.mjs (${violation.detail}). Files are ` +
 					"changed with Edit or Write (see ~/.claude/CLAUDE.md). If the output is a log, " +
 					"write it to the scratchpad, the work folder's scratch or $TEMP.",
 			);
+			await log({ rule: violation.name });
 		}
 	} catch (error) {
 		writeDenial(`~/.claude/hooks/block-shell-edits.mjs could not read the command (${String(error)}). ${RETRY}`);
+		await log({ error });
 	}
 }

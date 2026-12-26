@@ -54,6 +54,8 @@ Notable changes to the project. The format follows
 
 ### Added
 
+- The two command guards log each denial and each failure in `~/.claude/guard-log.jsonl`, without
+  the command, so a wrong denial or a broken guard can be found and repaired.
 - VS Code keeps no local history of `.env*` files, and `settings.template.json` and `floor-guard.mjs`
   deny Claude Code the history and unsaved files of VS Code, VSCodium and Cursor, on every system:
   they are copies under another name.

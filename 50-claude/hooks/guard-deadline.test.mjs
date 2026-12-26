@@ -19,7 +19,8 @@ function runStalledGuard(name) {
 	const file = fileURLToPath(new URL(name, import.meta.url));
 	const started = Date.now();
 	const child = spawn(process.execPath, [file], {
-		env: { ...process.env, CLAUDE_GUARD_DEADLINE_MS: "300" },
+		// A home that does not exist, so the guard does not write to the real log.
+		env: { ...process.env, HOME: `${file}.home`, USERPROFILE: `${file}.home`, CLAUDE_GUARD_DEADLINE_MS: "300" },
 		stdio: ["pipe", "pipe", "pipe"],
 	});
 	let stdout = "";

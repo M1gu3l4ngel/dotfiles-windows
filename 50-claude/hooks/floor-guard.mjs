@@ -124,44 +124,60 @@ const PROGRAM_EXCLUSIONS = /** @type {const} */ ([
 ]);
 const CHANGE_FOLDER = /^[\s({]*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+(.+)$/i;
 
-/** @typedef {{ pattern: RegExp, quoted?: boolean, reason: string }} FloorRule */
+/** @typedef {{ name: string, reason: string }} BrokenRule The name goes to the log: keep it stable. */
+/** @typedef {BrokenRule & { pattern: RegExp, quoted?: boolean }} FloorRule */
 
-const SECRET_REASON = "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent. Do not wait: `.env.example` has the names, `test -f` says whether a file exists, and `--env-file` or `source` loads it to run something. If the value matters, go on with the rest and report it.";
+/** @type {BrokenRule} */
+const SECRET_READ = {
+	name: "secret-read",
+	reason: "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent. Do not wait: `.env.example` has the names, `test -f` says whether a file exists, and `--env-file` or `source` loads it to run something. If the value matters, go on with the rest and report it.",
+};
 const TOKEN_REASON = "it prints a key or a session token: the user reads it, never the agent. To hand a token to a program, `GH_TOKEN=$(gh auth token) <command>` passes.";
 const RETRY = "Do not wait for the user: repeat the command, one at a time and shorter.";
-const SEARCH_REASON = "`grep -r` over the whole home or `~/.claude` also prints the hidden session files: use `rg`, which skips them, or name a subfolder.";
+/** @type {BrokenRule} */
+const HOME_SEARCH = {
+	name: "home-search",
+	reason: "`grep -r` over the whole home or `~/.claude` also prints the hidden session files: use `rg`, which skips them, or name a subfolder.",
+};
 
 /** @type {FloorRule[]} */
 export const FLOOR_RULES = [
 	{
+		name: "forced-push",
 		pattern: new RegExp(String.raw`${GIT}push\b.*?(?:\s-[a-zA-Z]*f[a-zA-Z]*\b|\s--force\b|\s--force-with-lease\b|\s--force-if-includes\b|\s\+\S)`),
 		reason: "forced push: never, in any repo. Integrate the remote change and push again.",
 	},
 	{
+		name: "hard-reset",
 		pattern: new RegExp(String.raw`${GIT}reset\b.*?\s--hard\b`),
 		reason: "git reset --hard discards uncommitted work: commit it, or use `git switch` or `git restore` on named paths.",
 	},
 	{
+		name: "root-delete",
 		pattern: new RegExp(String.raw`${RECURSIVE_DELETE}\s+["']?${ROOT}`, "i"),
 		quoted: true,
 		reason: "deleting a whole drive or the home folder: never. Name the folder to delete in full.",
 	},
 	{
+		name: "disk-format",
 		pattern: /\bformat\s+[a-z]:|\b(?:Format-Volume|Clear-Disk|Initialize-Disk)\b|\bdiskpart\b/i,
 		reason: "formatting or wiping a disk is the user's, by hand.",
 	},
 	{
+		name: "token-print",
 		pattern: /\b(?:echo|printf|Write-(?:Output|Host))\b.*\$(?:env:)?(?:\{(?:env:)?(?:GH|GITHUB)_TOKEN(?!\w|:?\+)|(?:GH|GITHUB)_TOKEN\b)|\bprintenv\s+(?:GH|GITHUB)_TOKEN\b|^\$env:(?:GH|GITHUB)_TOKEN$/i,
 		quoted: true,
 		reason: TOKEN_REASON,
 	},
 	{
+		name: "token-print",
 		// Between quotes only a print or a shell shows it; `curl -H "… $(gh auth token)"` sends it.
 		pattern: /\b(?:echo|printf|Write-(?:Output|Host))\b.*\(\s*gh(?:\.exe)?\s+auth\s+token\b|\b(?:bash|sh|zsh|pwsh|powershell)(?:\.exe)?\s(?:.*\s)?-\w*c\w*\s+["']\s*gh(?:\.exe)?\s+auth\s+token\b/i,
 		quoted: true,
 		reason: TOKEN_REASON,
 	},
 	{
+		name: "token-print",
 		// `GH_TOKEN=$(gh auth token) <command>` hands the token to a program and prints nothing.
 		// So does keeping it in `GH_TOKEN` or `GITHUB_TOKEN`, whose print a rule above denies.
 		pattern: /(?<!\b\w+=\$\(\s*(?=[^)]{0,200}\)\s+(?!(?:env|printenv|set|echo|printf)\b)\S))(?<!(?:^|\bexport\s+|\$env:)(?:GH|GITHUB)_TOKEN\s*=\s*\$?\(\s*(?=[^)]{0,200}\)\s*$))\bgh(?:\.exe)?\s+auth\s+token\b|\bgh(?:\.exe)?\s+auth\s+status\b.*\s(?:-[a-z]*t|--show-token)\b|\bgit\b.*\scredential(?:-[\w-]+)?\s+(?:fill|get)\b|\bgpg2?(?:\.exe)?\b.*\s--export-secret-(?:sub)?keys?\b|\bsecurity\s+(?:find-[\w-]+-password|dump-keychain)\b|\bsecret-tool\s+(?:lookup|search)\b/i,
@@ -371,14 +387,29 @@ function writeSecretPaths(pipeline, folder, isSecret) {
 }
 
 /**
- * Why a command is denied when it takes a secret out in more than one step, from inside its folder
- * after a `cd`, or in a loop over its files; or when it searches the whole home from inside it. The
- * readers that name the secret are a rule of their own.
+ * Whether a pipeline searches the whole home because it runs there and names no path: `grep -r x`.
+ * An `rg` after a `|` reads what it receives.
+ * @param {string} pipeline @param {string} folder
+ */
+function isHomeSearchWithoutPath(pipeline, folder) {
+	return pipeline.replace(QUOTED, '""').split("|").some((step, index) => {
+		const [, program, rest = ""] = /^[\s({]*([ef]?grep|rg)(?=\s)([^<>]*)/.exec(step) ?? [];
+		if (!program || (program === "rg" && index > 0)) return false;
+		const isPatternInOption = /\s(?:-[a-zA-Z]*[ef]|--(?:regexp|file))(?=[\s=]|$)/.test(rest);
+		const operands = rest.replace(/\s-(?:[a-zA-Z]*[ABCmefgt]\s+\S+|\S+)/g, " ").trim().split(/\s+/).filter(Boolean);
+		return operands.length <= (isPatternInOption ? 0 : 1) && isHiddenHomeSearch(`${program}${rest} "${folder}"`);
+	});
+}
+
+/**
+ * The rule a command breaks when it takes a secret out in more than one step, from inside its
+ * folder after a `cd`, or in a loop over its files; or when it searches the whole home from inside
+ * it. The readers that name the secret are a rule of their own.
  * @param {string} command
  * @param {string} secret The pattern of a secret's path.
- * @returns {string | null}
+ * @returns {BrokenRule | null}
  */
-function findIndirectReason(command, secret) {
+function findIndirectRule(command, secret) {
 	const isSecretFolder = new RegExp(secret, "i");
 	const watched = new RegExp(`${secret}|${WHOLE_FOLDER}|${HOME_FOLDER}`, "i");
 	// A long script repeats its paths, and most of its lines could take nothing out.
@@ -391,12 +422,12 @@ function findIndirectReason(command, secret) {
 	};
 	const canTake = new RegExp(String.raw`${TAKER}|${PACKER}|${LISTER}|\b(?:ln|curl|wget|irm|iwr|Invoke-\w+|gh|git)\s|<`, "i");
 	const startsTaking = new RegExp(String.raw`^[\s({]*(?:${TAKER}|${PACKER})`, "i");
-	let searchReason = null;
+	let search = null;
 	for (const pipelines of splitBothWays(command, PIPELINE_END)) {
 		let folder = "";
 		let isLooping = false;
 		for (const pipeline of pipelines) {
-			if (isLooping && hasInOrder(pipeline, TAKER, String.raw`\$`)) return SECRET_REASON;
+			if (isLooping && hasInOrder(pipeline, TAKER, String.raw`\$`)) return SECRET_READ;
 			if (/^\s*done\b/.test(pipeline)) isLooping = false;
 			if (hasInOrder(pipeline, String.raw`^\s*for\s+\w+\s+in\b`, secret)) isLooping = true;
 			const target = CHANGE_FOLDER.exec(pipeline)?.[1]?.trim();
@@ -405,19 +436,20 @@ function findIndirectReason(command, secret) {
 				continue;
 			}
 			if (isSecretFolder.test(folder)) {
-				if (startsTaking.test(pipeline) || hasInOrder(pipeline, LISTER, OPENS_LISTED)) return SECRET_REASON;
-				if (hasInOrder(pipeline, LISTER, RUNS_ON_LISTED, TAKER)) return SECRET_REASON;
+				if (startsTaking.test(pipeline) || hasInOrder(pipeline, LISTER, OPENS_LISTED)) return SECRET_READ;
+				if (hasInOrder(pipeline, LISTER, RUNS_ON_LISTED, TAKER)) return SECRET_READ;
 			} else if (canTake.test(pipeline)) {
 				const whole = writeSecretPaths(pipeline, folder, isWatched);
 				if (whole !== pipeline.trim()) {
-					if (whole.split("|").some((step) => hasInOrder(step, READER, secret)) || isIndirectSecretRead(whole, secret)) return SECRET_REASON;
-					if (isHiddenHomeSearch(whole)) searchReason = SEARCH_REASON;
+					if (whole.split("|").some((step) => hasInOrder(step, READER, secret)) || isIndirectSecretRead(whole, secret)) return SECRET_READ;
+					if (isHiddenHomeSearch(whole)) search = HOME_SEARCH;
 				}
+				if (folder !== "" && isHomeSearchWithoutPath(pipeline, folder)) search = HOME_SEARCH;
 			}
-			if (isIndirectSecretRead(pipeline, secret)) return SECRET_REASON;
+			if (isIndirectSecretRead(pipeline, secret)) return SECRET_READ;
 		}
 	}
-	return searchReason;
+	return search;
 }
 
 /**
@@ -425,7 +457,7 @@ function findIndirectReason(command, secret) {
  * judged alone; quoted text counts only for the rules that look at paths, which are often quoted.
  * @param {string} command
  * @param {string[]} [deniedFolders]
- * @returns {{ reason: string } | null}
+ * @returns {BrokenRule | null}
  */
 export function findFloorRule(command, deniedFolders = []) {
 	return judge(command.replace(SEARCH_PATTERN, '$1 ""'), deniedFolders);
@@ -434,7 +466,7 @@ export function findFloorRule(command, deniedFolders = []) {
 /**
  * @param {string} command Without the patterns of its searches.
  * @param {string[]} deniedFolders
- * @returns {{ reason: string } | null}
+ * @returns {BrokenRule | null}
  */
 function judge(command, deniedFolders) {
 	const secret = [SECRET_PATH, ...deniedFolders.map(toFolderPattern)].join("|");
@@ -448,9 +480,8 @@ function judge(command, deniedFolders) {
 		quotedSteps.some((step) => hasInOrder(step.trim(), READER, secret)) ||
 		isLoadedAndPrinted(quotedSteps, secret) ||
 		isReadByInlineCode(command, secret);
-	const reason = isRead ? SECRET_REASON : findIndirectReason(command, secret);
-	if (reason) return { reason };
-	return quotedSteps.some(isHiddenHomeSearch) ? { reason: SEARCH_REASON } : null;
+	if (isRead) return SECRET_READ;
+	return findIndirectRule(command, secret) ?? (quotedSteps.some(isHiddenHomeSearch) ? HOME_SEARCH : null);
 }
 
 /**
@@ -459,6 +490,7 @@ function judge(command, deniedFolders) {
  * reason says how to go on.
  * @param {string} raw
  * @param {string} [settingsPath]
+ * @returns {{ decision: "deny", reason: string, rule?: string, error?: unknown } | null}
  */
 export function decideFloor(raw, settingsPath = path.join(homedir(), ".claude", "settings.json")) {
 	try {
@@ -466,9 +498,9 @@ export function decideFloor(raw, settingsPath = path.join(homedir(), ".claude", 
 		if (typeof command !== "string") return null;
 		const settings = existsSync(settingsPath) ? JSON.parse(readFileSync(settingsPath, "utf8")) : {};
 		const rule = findFloorRule(command, listDeniedFolders(settings));
-		return rule && { decision: "deny", reason: rule.reason };
+		return rule && { decision: "deny", reason: rule.reason, rule: rule.name };
 	} catch (error) {
-		return { decision: "deny", reason: `it could not read the command or ~/.claude/settings.json (${String(error)}). ${RETRY}` };
+		return { decision: "deny", error, reason: `it could not read the command or ~/.claude/settings.json (${String(error)}). ${RETRY}` };
 	}
 }
 
@@ -493,13 +525,28 @@ export const GUARD_DEADLINE_MS = Number(process.env.CLAUDE_GUARD_DEADLINE_MS) ||
 // Run as the hook, not when a test imports it; by real path, since `~/.claude/hooks` links here.
 const invokedPath = process.argv[1] ? realpathSync(process.argv[1]) : "";
 if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
-	setTimeout(() => {
+	let raw = "";
+	/** @param {{ rule?: string, error?: unknown }} answer */
+	const log = async ({ rule, error }) => {
+		try {
+			// Loaded only here: a guard whose log is missing must still deny.
+			const { logGuardEvent, nameError } = await import("../tools/guard-log.mjs");
+			const outcome = rule ? { kind: /** @type {const} */ ("denied"), rule } : { kind: /** @type {const} */ ("failed"), error: nameError(error) };
+			logGuardEvent({ hook: "floor-guard.mjs", ...outcome }, raw);
+		} catch {
+			// The answer is already written.
+		}
+	};
+	setTimeout(async () => {
 		process.stdout.write(formatAnswer({ decision: "deny", reason: `it did not finish in time. ${RETRY}` }));
+		await log({ error: "timeout" });
 		process.exit(0);
 	}, GUARD_DEADLINE_MS).unref();
-	let raw = "";
 	process.stdin.setEncoding("utf8");
 	for await (const chunk of process.stdin) raw += chunk;
 	const answer = decideFloor(raw);
-	if (answer) process.stdout.write(formatAnswer(answer));
+	if (answer) {
+		process.stdout.write(formatAnswer(answer));
+		await log(answer);
+	}
 }
