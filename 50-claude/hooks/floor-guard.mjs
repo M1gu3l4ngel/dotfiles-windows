@@ -22,7 +22,7 @@ const GIT = String.raw`\bgit\b(?:\s+-{1,2}[\w-]+(?:[= ]\S+)?)*\s+`;
 const READER = String.raw`(?<![\w-])(?:cat|type|more|less|head|tail|bat|nl|strings|xxd|od|base64|grep|rg|sed|awk|cut|sort|certutil|Get-Content|gc|Select-String|sls|Format-Hex)\b`;
 // A real `.env` (not an `.example`), or several (`.env*`), after a separator or a path segment
 // (`dir\.env`, `.\.env`, `..\.env`, `~\.env`); `'\.env'`, a search pattern, does not count.
-const ENV_FILE = String.raw`(?:^|[\s"'=/<]|(?<=[\w.~])\\)\.env(?:\.(?!example\b)[\w-]+)*(?:\.?\*)?(?=$|[\s"';|&)])`;
+const ENV_FILE = String.raw`(?:^|[\s"'=/<]|(?<=[\w.~])\\)\.env(?:\.(?!example\b)[\w-]+)*(?:\.?\*)?(?=$|[\s"';|&)\x60])`;
 // Railway and Supabase keep their tokens in the home folder; a project's `.railway` is its code.
 // The token files are denied by name too, wherever the path starts: `../../.railway/config.json`.
 const TOKEN_FILE = String.raw`(?:^|[\s"'=\\/])\.(?:railway[\\/]config\.json|supabase[\\/]access-token)\b`;
@@ -53,7 +53,7 @@ const SEARCHES_CONTENT = /\s(?:-[a-z]*r[a-z]*|--(?:dereference-)?recursive)(?=\s
 const SEARCHES_HIDDEN = /\s(?:--hidden|--no-ignore|-[a-z]*u[a-z]*|-\.)(?=\s|$)/;
 // A secret as the source of a copy: another argument follows it, or the target went first. As the
 // target, `cp .env.example .env`, nothing leaves.
-const THEN_TARGET = String.raw`[^\s"']*["']?\s+(?:-Dest|(?!\d?>)[^\s|&)}#-])`;
+const THEN_TARGET = String.raw`[^\s"']*["']?(?:\s+-[\w=-]+)*?\s+(?:-Dest|(?!\d?>)[^\s|&)}#-])`;
 const TARGET_FIRST = String.raw`\s(?:-t|--target-directory|-Destination)[\s=]+(?:"[^"]*"|'[^']*'|[^\s"']+)`;
 const COPIER = String.raw`\b(?:cp|scp|copy|Copy-Item)(?=\s)`;
 const MOVER = String.raw`\b(?:mv|Move-Item|robocopy|xcopy|rsync)(?=\s)`;
@@ -73,13 +73,18 @@ const SEARCHES_BY_NAME = /\s(?:--files\b|(?:-g|--glob|--include|-t|--type)[\s=]*
 const IS_RECURSIVE = /\s(?:-[a-z]*[ra][a-z]*|--recursive|--archive)(?=\s|$)/i;
 // What sends a file, and the options that name it: `curl -F f=@.env`, `gh issue create --body-file`.
 const SENDER = /\b(?:curl|wget|Invoke-RestMethod|irm|Invoke-WebRequest|iwr)\s/i;
-const SENT_FILE = /(?:@|\s(?:-T|--upload-file|--post-file|--body-file|-InFile)[\s=]+)("[^"]*"|'[^']*'|[^\s"',;]+)/gi;
+const SENT_FILE = /(?:@|=<|\s-T[\s=]*|\s(?:--upload-file|--post-file|--body-file|-InFile)[\s=]+)("[^"]*"|'[^']*'|[^\s"',;]+)/gi;
 const PUBLISHER = /\bgh\s|\bgit\s[^\n]*?\b(?:commit|tag)\s/;
-const PUBLISHED_FILE = /\s(?:-F|--file|--body-file|--notes-file|--input)[\s=]*("[^"]*"|'[^']*'|[^\s"',;]+)/g;
-const GIST = String.raw`\bgh\s+gist\s+(?:create|edit)\b`;
+const PUBLISHED_FILE = /\s(?:-F|-f|--field|--file|--env-file|--body-file|--notes-file|--input)[\s=]*("[^"]*"|'[^']*'|[^\s"',;]+)/g;
+const UPLOAD = String.raw`\bgh\s+(?:gist\s+(?:create|edit)|release\s+(?:create|upload))\b`;
 const LOOP = String.raw`\bfor(?:each)?\s*\(?\s*\$?\w+\s+in\b`;
-/** What an option leaves out of a copy or a list, or the key it signs in with, is not read. */
-const EXCLUSION = /\s(?:--exclude(?:-dir)?[= ]|\/X[FD]\s+|-x\s+|-i\s+(?=\S*\.ssh[\\/])|(?:-not|!)\s+-\w+\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi;
+/** What an option leaves out of a copy or a list is not read; `-ErrorAction` takes a value. */
+const EXCLUSION = /\s(?:--exclude(?:-dir)?[= ]|\/X[FD]\s+|(?:-not|!)\s+-\w+\s+|-(?:ErrorAction|EA)\s+)(?:"[^"]*"|'[^']*'|[^\s"']+)/gi;
+/** Options that mean it only in one program: what `zip` leaves out, and the key `ssh` signs in with. */
+const PROGRAM_EXCLUSIONS = /** @type {const} */ ([
+	[/(?<![\w./\\-])zip\s/, /\s-x\s+(?:"[^"]*"|'[^']*'|[^\s"']+)/g],
+	[/(?<![\w./\\-])(?:ssh|scp|sftp)\s/, /\s-i\s+(?:"[^"]*"|'[^']*'|[^\s"']+)/g],
+]);
 const CHANGE_FOLDER = /^[\s({]*(?:cd|pushd|Set-Location|sl|Push-Location)(?:\s+(?:\/d|-(?:Literal)?Path))?\s+(.+)$/i;
 
 /** @typedef {{ pattern: RegExp, quoted?: boolean, reason: string }} FloorRule */
@@ -148,7 +153,7 @@ function splitBothWays(command, end) {
 	const program = command.search(/\b(?:git|gh)\b/);
 	const dropMessages = (/** @type {RegExp} */ kept) =>
 		command.replace(MESSAGE, (whole, option, offset) =>
-			program === -1 || offset < program || kept.test(whole) ? whole : `${option}""`,
+			program === -1 || offset < program || (whole.endsWith('"') && kept.test(whole)) ? whole : `${option}""`,
 		);
 	const plain = dropMessages(/\$\(|`/);
 	const text = dropMessages(/(?!)/);
@@ -180,6 +185,19 @@ function hasInOrder(text, ...patterns) {
 }
 
 /**
+ * A pipeline without what its options leave out.
+ * @param {string} pipeline
+ */
+function dropExclusions(pipeline) {
+	let step = pipeline.replace(EXCLUSION, " ");
+	for (const [program, option] of PROGRAM_EXCLUSIONS) {
+		const start = step.search(program);
+		if (start !== -1) step = step.slice(0, start) + step.slice(start).replace(option, " ");
+	}
+	return step.trim();
+}
+
+/**
  * Whether a command sends a file that is a secret: only the options that name a file count, since a
  * text may mention one.
  * @param {string} step
@@ -189,7 +207,12 @@ function isSecretSent(step, secret) {
 	const isSecret = new RegExp(secret, "i");
 	const options = [SENDER.test(step) ? SENT_FILE : null, PUBLISHER.test(step) ? PUBLISHED_FILE : null];
 	const files = options.flatMap((option) => (option ? [...step.matchAll(option)] : []));
-	return hasInOrder(step, GIST, secret) || files.some(([, file = ""]) => isSecret.test(` ${file.split("@").pop()}`));
+	// `-f "body=<text>"` is a text; only `body=@<file>` reads a file.
+	const isText = (/** @type {string} */ value) => /^["']?[\w[\]-]+=["']?(?![@<])/.test(value);
+	return (
+		hasInOrder(step, UPLOAD, secret) ||
+		files.some(([, file = ""]) => !isText(file) && isSecret.test(` ${file.split("@").pop()}`))
+	);
 }
 
 /**
@@ -199,7 +222,7 @@ function isSecretSent(step, secret) {
  * @param {string} secret The pattern of a secret's path.
  */
 function isIndirectSecretRead(pipeline, secret) {
-	const step = pipeline.replace(EXCLUSION, " ").trim();
+	const step = dropExclusions(pipeline);
 	const either = `(?:${secret}|${WHOLE_FOLDER})`;
 	const copied = IS_RECURSIVE.test(step) ? either : `(?:${secret})`;
 	const listed = LISTS_BY_NAME.test(step) ? secret : either;
@@ -210,6 +233,7 @@ function isIndirectSecretRead(pipeline, secret) {
 		hasInOrder(step, `${COPIER}|${MOVER}`, TARGET_FIRST, copied) ||
 		hasInOrder(step, PACKER, either) ||
 		hasInOrder(step, LOOP, secret, TAKER) ||
+		hasInOrder(step, String.raw`\bdone\s*(?=<)`, secret) ||
 		(!LISTS_PUBLIC.test(step) &&
 			(hasInOrder(step, LISTER, listed, OPENS_LISTED) || hasInOrder(step, LISTER, listed, RUNS_ON_LISTED, TAKER))) ||
 		(!SEARCHES_BY_NAME.test(step) && hasInOrder(step, search, WHOLE_FOLDER)) ||
