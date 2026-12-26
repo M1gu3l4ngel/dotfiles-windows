@@ -57,15 +57,18 @@ al pie de la letra; si no está claro de quién es el código, se pregunta.
   errores de todo el proyecto sin abrir cada archivo. `-p` y el script de lint, los del repo. En
   `extensions.json`, Oxc, Prettier y EditorConfig. Comentarios de verdad (JSONC), nunca
   pseudoclaves `"// x"`.
-- **`oxlint.config.ts`**: el lint es [Oxlint](https://oxc.rs/docs/guide/usage/linter/config), con
-  `defineConfig` de `oxlint`. En `package.json`, `"lint": "oxlint --deny-warnings"`: sin esa opción
-  los avisos no hacen fallar el CI. El script termina en `oxlint`: la tarea le añade `--format=unix`.
+- **`oxlint.config.ts`**, en todo repo con JavaScript o TypeScript: el lint es
+  [Oxlint](https://oxc.rs/docs/guide/usage/linter/config) y ningún otro, con `defineConfig` de
+  `oxlint` y las excepciones con su motivo. En `package.json`, `"type": "module"`, sin el que no
+  carga, y `"lint": "oxlint --deny-warnings"`: sin esa opción los avisos no hacen fallar el CI. El
+  script termina en `oxlint`: la tarea de VS Code le añade `--format=unix`.
+- **`playwright.config.ts`**, solo si el repo tiene interfaz web: desde `templates/`, con las pruebas
+  en `e2e/`. `command` y el puerto, los del repo. `test-results/`, en `.gitignore`.
 - **`LICENSE`**: la de `docs-standard.md`; siempre hay una, propietaria si el código no se
   licencia.
 
 Diagramas: Mermaid `flowchart`, etiquetas entre comillas, `<br/>` y `·` para
-separar, sin colores propios (se ve en tema claro y oscuro). Es un bloque de
-código: idéntico en las dos versiones, con etiquetas en inglés.
+separar, sin colores propios (se ve en tema claro y oscuro) y en inglés.
 
 ## 4. CI mínimo
 
@@ -75,6 +78,8 @@ código: idéntico en las dos versiones, con etiquetas en inglés.
   filtros de `paths` para no gastar minutos en lo que no los necesita. Si otros
   lo instalan o lo corren en su máquina, matriz con `windows-latest` y
   `macos-latest` además de Linux, en `bash`.
+- Con Playwright, su propio job: `pnpm exec playwright install --with-deps chromium`,
+  `pnpm exec playwright test` y, si falla, `test-results/` como artefacto.
 - Check de docs: el de la organización si su cerebro o su plantilla lo trae;
   si no, `node ~/.claude/tools/check-docs.mjs .` (de dotfiles-windows, con
   `--exclude` para lo que el repo tenga solo en español). En el CI, un segundo
@@ -86,7 +91,7 @@ código: idéntico en las dos versiones, con etiquetas en inglés.
 - Ramas: `main` por defecto y el trabajo en la rama que diga el proyecto (su
   cerebro o su `CLAUDE.md`). En un repo de solo `main`, el trabajo y el push van a `main`. Con
   rama `staging`, Claude sube a ella cada 15 a 20 commits y sigue el CI hasta verde, y promueve
-  `main` cuando el usuario lo ordena (`git push origin origin/staging:main`, que el hook pregunta).
+  `main` cuando el usuario lo ordena (`git push origin origin/staging:main`).
 
 ## 5. GitHub
 

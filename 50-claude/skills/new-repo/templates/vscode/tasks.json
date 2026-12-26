@@ -20,8 +20,8 @@
 			// Run it with "Tasks: Run Task".
 			"label": "lint: whole repo",
 			"type": "shell",
-			// One finding per line, `file:line:column: message [Severity/rule]`. Not `$eslint-stylish`,
-			// which needs absolute paths: Oxlint prints them relative.
+			// One finding per line, `file:line:column: message [Severity/rule]`, with the
+			// path relative to the repo.
 			"command": "pnpm lint --format=unix",
 			"problemMatcher": {
 				"owner": "oxlint",

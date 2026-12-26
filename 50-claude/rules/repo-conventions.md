@@ -14,7 +14,7 @@ Todo repo mío (personal, de una organización propia o de un empleador) tiene:
 - `.vscode/tasks.json` con el typecheck en vivo y el lint del repo hacia el panel de Problemas:
   los errores de todo el proyecto se ven sin abrir cada archivo.
 - `CLAUDE.md` del repo: qué es, stack, comandos, convenciones y enlace a sus docs.
-- CI mínimo: lint, formato, tests y el check de docs.
+- CI mínimo: lint (en JS y TS, Oxlint con su `oxlint.config.ts`), formato, tests y check de docs.
 - `.github/dependabot.yml` con cada ecosistema del repo (`github-actions` y el gestor de paquetes):
   un PR agrupado al mes y `cooldown` de 7 días. Las alertas de Dependabot y sus arreglos de
   seguridad, activados en GitHub. Modelo: el `dependabot.yml` de Core.

@@ -6,6 +6,14 @@ Notable changes to the project. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `new-repo` brings a Playwright configuration for the repos with a web interface.
+
+### Changed
+
+- `repo-conventions` asks every repo with JavaScript or TypeScript to lint with Oxlint.
+
 ## [2.0.0] - 2026-12-26
 
 The Claude Code layer protects the whole machine, any repo can use its tools, and the
