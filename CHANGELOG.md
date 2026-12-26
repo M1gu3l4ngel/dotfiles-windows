@@ -97,6 +97,8 @@ Notable changes to the project. The format follows
 
 ### Changed
 
+- A new repo lints with Oxlint instead of ESLint: the `new-repo` skill and its VS Code templates,
+  whose lint task reads Oxlint's own output.
 - A new global rule, `50-claude/rules/global-close-at-the-root.md`, asks to close everything at the
   root: fix the cause wherever it happens, remove what a change leaves unused, and open an issue
   for what depends on something else. A repo with its own version leaves it out with

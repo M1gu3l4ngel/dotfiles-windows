@@ -131,17 +131,17 @@
 	"sonarlint.automaticAnalysis": true,
 	// SonarLint reads its rule list only from user settings (`sonarlint.rules` is application
 	// scope): a repo's `.vscode/settings.json` cannot turn one off. The repos run the same SonarJS
-	// rules through ESLint, which fails CI and shows them in the editor too, so SonarLint only drops
-	// what ESLint decides otherwise: the rules it turns off (each with its reason in the repo's
-	// `eslint.config.mjs`) and the ones it scopes to some folders, which SonarLint cannot scope and
+	// rules through their linter, which fails CI and shows them in the editor too, so SonarLint only
+	// drops what the linter decides otherwise: the rules it turns off (each with its reason in the
+	// repo's lint config) and the ones it scopes to some folders, which SonarLint cannot scope and
 	// would flag everywhere. TypeScript and JavaScript files have separate keys (`.mjs` hooks are
 	// JavaScript), so each rule goes twice.
 	"sonarlint.rules": {
 		// Off everywhere: `no-await-in-loop` (a sequential loop is often required),
 		// `no-alphabetical-sort` (`require-array-sort-compare` covers it), `no-unused-vars` (the
-		// typescript-eslint rule covers it), the three strict-TypeScript duplicates
+		// linter's own rule covers it and honors the `_` prefix), the three strict-TypeScript duplicates
 		// (`function-return-type`, `different-types-comparison`, `argument-type`) and
-		// `prefer-nullish-coalescing` (ESLint runs it with options SonarLint cannot take).
+		// `prefer-nullish-coalescing` (the linter runs it with options SonarLint cannot take).
 		"typescript:S9382": { "level": "off" },
 		"javascript:S9382": { "level": "off" },
 		"typescript:S2871": { "level": "off" },
@@ -156,7 +156,7 @@
 		"javascript:S3782": { "level": "off" },
 		"typescript:S6606": { "level": "off" },
 		"javascript:S6606": { "level": "off" },
-		// Scoped by ESLint to tools and tests, where the input is the repo's own: commands from the
+		// Scoped by the linter to tools and tests, where the input is the repo's own: commands from the
 		// PATH, slow-backtracking regexes, cognitive complexity in scripts, and the test fixtures
 		// (float equality, `http://`, fixed IPs, `/tmp`, seedless random, passwords, `eval`).
 		"typescript:S4036": { "level": "off" },

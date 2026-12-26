@@ -16,12 +16,27 @@
 			"presentation": { "reveal": "never", "panel": "dedicated" }
 		},
 		{
-			// ESLint over the whole repo, through the repo's own script (the same one CI runs).
+			// Oxlint over the whole repo, through the repo's own script (the same one CI runs).
 			// Run it with "Tasks: Run Task".
 			"label": "lint: whole repo",
 			"type": "shell",
-			"command": "pnpm lint",
-			"problemMatcher": "$eslint-stylish",
+			// One finding per line, `file:line:column: message [Severity/rule]`. Not `$eslint-stylish`,
+			// which needs absolute paths: Oxlint prints them relative.
+			"command": "pnpm lint --format=unix",
+			"problemMatcher": {
+				"owner": "oxlint",
+				"source": "oxlint",
+				"fileLocation": ["relative", "${workspaceFolder}"],
+				"pattern": {
+					"regexp": "^(.+?):(\\d+):(\\d+): (.*) \\[(Error|Warning)/(.+)\\]$",
+					"file": 1,
+					"line": 2,
+					"column": 3,
+					"message": 4,
+					"severity": 5,
+					"code": 6
+				}
+			},
 			"presentation": { "reveal": "silent", "panel": "dedicated" }
 		}
 	]

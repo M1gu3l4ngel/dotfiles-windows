@@ -55,8 +55,11 @@ al pie de la letra; si no está claro de quién es el código, se pregunta.
 - **`.vscode/tasks.json`, `extensions.json`**: desde `templates/vscode/`, `tsc --watch` y el
   lint del repo como tareas que se lanzan a mano, los dos al panel de Problemas, para ver los
   errores de todo el proyecto sin abrir cada archivo. `-p` y el script de lint, los del repo. En
-  `extensions.json`, ESLint, Prettier y EditorConfig. Comentarios de verdad (JSONC), nunca
+  `extensions.json`, Oxc, Prettier y EditorConfig. Comentarios de verdad (JSONC), nunca
   pseudoclaves `"// x"`.
+- **`oxlint.config.ts`**: el lint es [Oxlint](https://oxc.rs/docs/guide/usage/linter/config), con
+  `defineConfig` de `oxlint`. En `package.json`, `"lint": "oxlint --deny-warnings"`: sin esa opción
+  los avisos no hacen fallar el CI. El script termina en `oxlint`: la tarea le añade `--format=unix`.
 - **`LICENSE`**: la de `docs-standard.md`; siempre hay una, propietaria si el código no se
   licencia.
 
