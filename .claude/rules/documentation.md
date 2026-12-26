@@ -23,9 +23,6 @@ español).
   copia `.es.md` o un selector, o si hay enlaces o anclas rotos.
 - En español solo la capa del agente: `CLAUDE.md`, `.claude/rules/` y las
   reglas y el skill de `50-claude/`.
-- En inglés: comentarios de código, salida de los scripts, `reason` de los hooks
-  y nombres de los tests (`docs/contributing/comments.md`); los mensajes de
-  commit también (`git.md`).
 
 ## Estilo
 

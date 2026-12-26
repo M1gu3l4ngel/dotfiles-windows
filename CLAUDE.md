@@ -18,7 +18,7 @@ frontmatter `paths:`.
 - `file-edits.md`: editar con Edit/Write nunca con sed; archivos protegidos.
 - `powershell.md`: convenciones de PowerShell (al tocar `.ps1`).
 - `documentation.md`: estilo sobrio de la documentación (al tocar `.md`).
-- `environment.md`: discos C:/D:, Developer Mode, symlinks, WSL, prompt.
+- `environment.md`: discos C:/D:, Developer Mode, symlinks, WSL, prompt, recargar configuraciones.
 - `task-tracking.md`: las tareas son issues de este repo, sin datos privados.
 
 Documentación oficial de Claude Code (para mantener estas reglas al día):
@@ -46,9 +46,3 @@ los hooks y los nombres de los tests van en inglés**, con la forma de
 | Comprobaciones (las mismas del CI) | `.\tools\check.ps1` |
 
 `.\tools\check.ps1` debe pasar antes de proponer un commit.
-
-## Recargar configuraciones
-
-- PowerShell: `. $PROFILE` (sin reabrir la terminal).
-- Windows Terminal: cerrar y abrir.
-- VS Code: `Developer: Reload Window` desde la paleta de comandos.

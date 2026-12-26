@@ -146,9 +146,8 @@ with one commit per folder, as the pilot for other repos.
 
 ### The five decisions
 
-1. Script output and CI step names are English: one text both documentation
-   languages quote as is, and the ASCII `.ps1` files cannot carry Spanish
-   accents.
+1. Script output and CI step names are English: one text the documentation
+   quotes as is, and the ASCII `.ps1` files cannot carry Spanish accents.
 2. Hook messages (`reason`) are English, short and ending in the action to
    take: Claude reads them and still answers the user in Spanish.
 3. Test names are English: they are code, and CI prints them.

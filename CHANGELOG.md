@@ -11,38 +11,25 @@ Notable changes to the project. The format follows
 - The task panel: `50-claude/panel/` with its page, commands and three hooks, its link and its
   checks, and this repo's `.claude/panel.json`, `docs/tasks.md` and `docs/backlog.md`. Pending work
   is now one GitHub issue per task in each project's repo, with no private data in a public one.
-- `check-docs.mjs` no longer leaves out `docs/tasks.md` and `docs/backlog.md`: no repo keeps them.
+- `check-docs.mjs` no longer leaves out `docs/tasks.md` and `docs/backlog.md`.
 
-### Changed
+### Fixed
 
-- The global `CLAUDE.md` keeps only what holds in any folder. How work is done in a repo with no
-  rules of its own (commits and pushes, delegation, findings, tasks, formatting, names, pnpm,
-  compaction) moves to `50-claude/rules/repo-defaults.md`, which a repo that writes all of them
-  leaves out with `claudeMdExcludes`, so no session loads two versions of a rule (Core #1545).
-- Four sentences settle what the global rules said against a repo's own (Core #1545): in
-  `repo-defaults.md`, the repo or its company's folder wins on any point it writes, and a push to
-  `main` that publishes something others see is asked first; in `CLAUDE.md`, an agent deletes what
-  it created in the scratch folder for its task, and a repo's rule may allow a scripted sweep.
-- `install-settings.mjs` takes the hooks this layer retired out of `~/.claude/settings.json`, with
-  the usual backup: it only added hooks, so a retired one kept failing on every call.
-- The two command guards stop the call when they fail (Core #1348). `settings.template.json`
-  gives `block-shell-edits.mjs` and `floor-guard.mjs` `"onFailure": "block"` and adds the panel's
-  terminal, `mcp__terminal__run_in_terminal`, to their matcher. Each guard answers `ask` after 8 s
-  of its own, so a slow one asks instead of blocking. `install-settings.mjs` brings both settings
-  to the hooks a machine already registers.
-- `15-git/README.md` chooses the GitHub account by address too, with `credential` sections in
-  `~/.gitconfig.local`: the `includeIf` rules only apply inside a repository, so a `git clone`
-  made Git Credential Manager ask which account to use.
-- The global command hook is now a universal floor, `50-claude/hooks/floor-guard.mjs`: it denies
-  a forced push, `git reset --hard`, deleting a drive or the home folder, formatting a disk, and
-  reading or copying a secret through the shell. It knows no repo and reads no configuration:
-  each repo carries its own policy in its `.claude/`. It replaces `block-forbidden-commands.mjs`,
-  `command-rules.mjs` and `outward-rules.mjs`, and `hooks.local.example.json` goes with them.
-- `settings.template.json` denies reading a real `.env` (an `.example` still reads) and the token
-  files of Railway, Supabase and the GitHub CLI.
-- `check-budget.mjs` caps only what loads into a session's context: `CLAUDE.md`, the rule and the
-  skill. The status line and the hooks lose their line caps, which never saved context and forced
-  code to be squeezed to fit.
+- `follow-ci.mjs` and `session-sync.mjs` did nothing: Claude Code runs them through their link in
+  `~/.claude/hooks`, and they compared that path with the real one. `linked-hooks.test.mjs` now
+  runs every hook through a link.
+- `install.ps1` removes the links to a piece the repo no longer has, and `-Check` reports them;
+  they stayed behind, broken, on every machine.
+- `uninstall.ps1` takes the hooks and the status line it leaves without a file out of
+  `~/.claude/settings.json`: the two guards would have stopped every command.
+- `block-shell-edits.mjs` lets `tee` write to a quoted temporary path, asks when it cannot read
+  its input, and has tests.
+- `follow-ci.mjs` follows a push of a branch whose name ends in `-n`, and stops waiting for a run
+  after two minutes instead of five.
+- `tools/check.ps1` looks for the private hygiene patterns in `.claude/` too, and finds their list
+  from a linked worktree.
+- `githooks/post-merge` no longer runs `install.ps1` in a linked worktree: a merge there pointed
+  every configuration link of the machine at the worktree's temporary folder.
 
 ### Added
 
@@ -51,31 +38,20 @@ Notable changes to the project. The format follows
   License last, each linking to its file).
 - Every repo, private or public, carries README, CHANGELOG, CONTRIBUTING, CODE_OF_CONDUCT,
   SECURITY, LICENSE (proprietary when the code is not licensed) and the pull request and issue
-  templates: GitHub shows them as tabs of the repository page. `check-docs.mjs` always requires
-  them, and its `--community <kind>` option is gone.
+  templates: GitHub shows them as tabs of the repository page. `check-docs.mjs` requires them
+  (NOTICE too under Apache-2.0).
 - `check-docs.mjs` fails on a Markdown table with a row over 120 characters, the same limit as a
   brain's check and Core's; the documentation standard says when a table is right and when a list
   is. The repo's own long tables become lists.
 - `50-claude/hooks/follow-ci.mjs`: a push is finished only when its CI is green. After a `git push`
   of a branch the hook records the repository and commit, and the turn cannot end while that run is
   queued, running or red; a template release had gone out red and nobody followed it.
-- `50-claude/hooks/outward-rules.mjs`: the global hook asks before reading a `.env` through the
-  shell, writing through `gh api`, setting secrets or repository settings, changing Railway or a
-  linked Supabase database; and denies merging a pull request, deleting on GitHub and piping a
-  script from the internet into a shell. Tested in `outward-rules.test.mjs`. A write to the
-  settings of a repository or an organization through `gh api` asks too when it is an implicit
-  POST (`--input`, `-f`, `-F`), told by its path (`rulesets`, `protection`, `hooks`, `secrets`).
 - Community files: `SECURITY.md` (private reports through GitHub), `CODE_OF_CONDUCT.md`
   (Contributor Covenant 2.1), the pull request template and the bug and feature request forms,
   with blank issues off and vulnerabilities sent to `SECURITY.md`. `CONTRIBUTING` follows the
   standard sections, and the README ends in Documentation, Contributing, Security and License.
-- `check-docs.mjs --community personal|shared|public` fails when a repo lacks a file its kind
-  carries (NOTICE included under Apache-2.0), and leaves out `.github/`, whose templates are
-  English only. `tools/check.ps1` runs it as a public repo.
-- The panel README shows how to check the task format in a repo's CI: a checkout of
-  dotfiles-windows pinned to a commit and `panel/check.mjs`, ready to copy.
 - `50-claude/skills/new-repo/docs-standard.md`: the documentation standard for every repo, with
-  bilingual templates in `templates/` (README, CHANGELOG, CONTRIBUTING, SECURITY,
+  templates in `templates/` (README, CHANGELOG, CONTRIBUTING, SECURITY,
   CODE_OF_CONDUCT, NOTICE and the GitHub templates). It sets which files a personal, shared or
   public repo carries, the license, the order and names of each file's sections and the writing
   style; `new-repo`, `repo-conventions`, the global `CLAUDE.md` and this repo's documentation
@@ -84,18 +60,13 @@ Notable changes to the project. The format follows
 - `tools/check.ps1` fails on a Spanish code comment (`50-claude/tools/check-comments.mjs`, with
   tests, shared with any repo through `~/.claude/tools` and configured by its
   `.claude/comments.json`) and prints what it exempts: Markdown, string literals and terms quoted with «» or backticks.
-- `block-forbidden-commands.mjs` lets Claude create a signed release tag (`git tag -s`) and still
-  blocks deleting, moving or creating an unsigned tag. Its rules have tests, run by
-  `tools/check.ps1`.
 - `install.ps1` also adds the template's missing `deny`/`ask` rules to an existing
   `~/.claude/settings.json`, and `-Check` reports them; the template denies reading `.gnupg`
   and the Linux secret stores (`.password-store`, `.local/share/keyrings`).
-- `50-claude/hooks/command-rules.mjs`: single source of the universal command rules, linked
-  into `~/.claude/hooks/`. Projects keep an identical copy, checked against this one.
 - `new-repo` creates the `Protect main` ruleset (no deletion, no force push) with the repo,
   from `skills/new-repo/rulesets/protect-main.json`, and `repo-conventions` asks for it.
 - `50-claude/skills/new-repo`: global skill that creates a well-built repo, or
-  completes an existing one (GitHub description and topics, license, bilingual
+  completes an existing one (GitHub description and topics, license,
   README with a diagram, CHANGELOG, `CLAUDE.md`, formatting, CI and the brain
   catalog), and `50-claude/rules/repo-conventions.md`, a short global rule that
   points to it and reports what a repo is missing. Linked by `install.ps1`.
@@ -108,6 +79,36 @@ Notable changes to the project. The format follows
 
 ### Changed
 
+- The placeholder of `settings.template.json` is `REPLACE_WITH_HOME`, in English like the rest.
+- CI installs a fixed version of PSScriptAnalyzer.
+- The global `CLAUDE.md` keeps only what holds in any folder. How work is done in a repo with no
+  rules of its own (commits and pushes, delegation, findings, tasks, formatting, names, pnpm,
+  compaction) moves to `50-claude/rules/repo-defaults.md`, which a repo that writes all of them
+  leaves out with `claudeMdExcludes`, so no session loads two versions of a rule.
+- Four sentences settle what the global rules said against a repo's own: in
+  `repo-defaults.md`, the repo or its company's folder wins on any point it writes, and a push to
+  `main` that publishes something others see is asked first; in `CLAUDE.md`, an agent deletes what
+  it created in the scratch folder for its task, and a repo's rule may allow a scripted sweep.
+- `install-settings.mjs` takes the hooks of `~/.claude` whose file is gone out of `settings.json`,
+  with the usual backup: it only added hooks, so a retired one kept failing on every call.
+- The two command guards stop the call when they fail. `settings.template.json`
+  gives `block-shell-edits.mjs` and `floor-guard.mjs` `"onFailure": "block"` and adds the app's
+  terminal, `mcp__terminal__run_in_terminal`, to their matcher. Each guard answers `ask` after 8 s
+  of its own, so a slow one asks instead of blocking. `install-settings.mjs` brings both settings
+  to the hooks a machine already registers.
+- `15-git/README.md` chooses the GitHub account by address too, with `credential` sections in
+  `~/.gitconfig.local`: the `includeIf` rules only apply inside a repository, so a `git clone`
+  made Git Credential Manager ask which account to use.
+- The global command hook is now a universal floor, `50-claude/hooks/floor-guard.mjs`: it denies
+  a forced push, `git reset --hard`, deleting a drive or the home folder, formatting a disk, and
+  reading or copying a secret through the shell. It knows no repo and reads no configuration:
+  each repo carries its own policy in its `.claude/`. It replaces `block-forbidden-commands.mjs`,
+  and `hooks.local.example.json` goes with it.
+- `settings.template.json` denies reading a real `.env` (an `.example` still reads) and the token
+  files of Railway, Supabase and the GitHub CLI.
+- `check-budget.mjs` caps only what loads into a session's context: `CLAUDE.md`, the rules and the
+  skill. The status line and the hooks lose their line caps, which never saved context and forced
+  code to be squeezed to fit.
 - Documentation is English only: the `.es.md` copies and the language selectors are gone, the
   global rule, `docs-standard.md` and the `new-repo` templates ask for one language, and
   `check-docs.mjs` now fails on a translated copy, a selector, or a broken link or anchor.
@@ -125,11 +126,7 @@ Notable changes to the project. The format follows
 - `check-comments.mjs` also checks test names (node:test, Jest, Vitest, Pester, bats), and prints
   its exemptions when it fails too.
 
-- `block-forbidden-commands.mjs` lets `git reset [HEAD] -- <paths>` unstage files and asks before
-  a reset that moves HEAD or the index without touching the files (`--soft`, `--mixed`, no
-  option); `--hard`, `--merge` and `--keep` stay denied.
-
-- The bilingual docs check moves from `tools/check-docs.ps1` to
+- The docs check moves from `tools/check-docs.ps1` to
   `50-claude/tools/check-docs.mjs`, with tests and the same checks, so any repo (dotfiles-parrot
   included) runs one implementation; each repo passes its own exclusions with `--exclude`.
 
@@ -140,10 +137,6 @@ Notable changes to the project. The format follows
 - The `~/.claude/settings.json` merge moves from `install.ps1` to
   `50-claude/tools/install-settings.mjs` (with `--check` and tests), so dotfiles-parrot's
   `install.sh` applies the template the same way. The result is the same as before.
-
-- `block-forbidden-commands.mjs` asks before a `git pull --ff-only` instead of denying it: a
-  fast-forward loses no work, and a read-only clone needs it. A pull that rebases, merges or
-  forces is still denied. `git -C <folder> add -A` is now denied too: it slipped through.
 
 - The global `CLAUDE.md` works on Windows and Linux: it names "the work folder" from
   `entorno.md` instead of `D:`, asks to say which privileges a command needs, and moves the
@@ -156,17 +149,6 @@ Notable changes to the project. The format follows
 - Node comes from fnm instead of nvm-windows: each terminal switches to the
   repo's version on entering it, versions live in `<disk>\Dev\fnm`, and the
   default one stays on the PATH for apps that start without a shell profile.
-- `hooks.local.json` takes an `officeRepos` list: in those repos, when they carry their own
-  `.claude/hooks/block-forbidden-commands.mjs`, the global hook leaves the `ask` of `gh api` to
-  the project's hook, which carries the same rules plus the writes its user approved. Every `deny`
-  stays in both. Before, a write the project allowed was asked again by the global hook.
-
-### Fixed
-
-- A push's output redirection (`2>&1`, `>push.log`) is no longer read as a refspec: a plain push to
-  `staging`, or to `main` in a main-only repo, asked when its output was redirected.
-- `githooks/post-merge` no longer runs `install.ps1` in a linked worktree: a merge there pointed
-  every configuration link of the machine at the worktree's temporary folder.
 
 ## [1.0.0] - 2026-11-24
 
