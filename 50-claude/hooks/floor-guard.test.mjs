@@ -201,21 +201,59 @@ test("denies the folders the machine's settings deny", () => {
 		assert.equal(findFloorRule(command, folders), null, command);
 });
 
-test("the template denies the history VS Code keeps of each file, on every system", () => {
+test("denies the copies an editor keeps of what is open, on every system", () => {
+	assertAll(
+		[
+			'Get-Content "$env:APPDATA\\Code\\User\\History\\1a2b\\x.env"',
+			'Get-Content (Join-Path $env:APPDATA "Code\\User\\History\\1a2b\\x")',
+			"type %APPDATA%\\Code\\User\\History\\1a2b\\x",
+			'cat "/c/Users/me/AppData/Roaming/Code - Insiders/User/History/1a2b/x"',
+			'cat "$HOME/Library/Application Support/Code/User/History/1a2b/x"',
+			"cat ~/Library/Application\\ Support/Cursor/User/History/1a2b/x",
+			"rg KEY ~/.config/VSCodium/User/History",
+			"cp -r ~/.config/Code/User/History /tmp/x",
+			"cat ~/.vscode-server/data/User/History/1a2b/x",
+			"Copy-Item $env:APPDATA\\Code\\Backups D:\\x -Recurse",
+			'cat "$APPDATA"/Code/Backups/1/file/x',
+			'cat "$HOME/Library/Application Support/Code/Backups/1/file/x"',
+			"cat ~/.config/Code/Backups/1/file/x",
+		],
+		"deny",
+	);
+	assertAll(
+		[
+			"cat ~/.config/Code/User/settings.json",
+			"cat apps/web/src/features/user/history/page.tsx",
+			"cat code/backups/a.txt",
+			"cat /work/code/backups/a.txt",
+			"grep -rn 'Code/User/History' docs",
+			"ls ~/.config/Code/User/History",
+		],
+		"allow",
+	);
+});
+
+test("the template's read rules cover the same copies", () => {
 	const shipped = JSON.parse(readFileSync(new URL("../settings.template.json", import.meta.url), "utf8"));
-	const folders = listDeniedFolders(shipped);
-	for (const command of [
-		'Get-Content "$env:APPDATA\\Code\\User\\History\\1a2b\\x.env"',
-		"cat /c/Users/me/AppData/Roaming/Code/User/History/1a2b/x",
-		'cat "$HOME/Library/Application Support/Code/User/History/1a2b/x"',
-		"cat ~/Library/Application\\ Support/Code/User/History/1a2b/x",
-		"grep -r KEY ~/.config/Code/User/History",
-		"cp -r ~/.config/Code/User/History /tmp/x",
-		"cat ~/.vscode-server/data/User/History/1a2b/x",
-	])
-		assert.ok(findFloorRule(command, folders), command);
-	for (const command of ["cat ~/.config/Code/User/settings.json", "cat src/User/History/list.ts", "grep -rn 'User/History' docs"])
-		assert.equal(findFloorRule(command, folders), null, command);
+	const patterns = shipped.permissions.deny
+		.map((/** @type {string} */ rule) => /^Read\(\/(.+)\)$/.exec(rule)?.[1])
+		.filter(Boolean)
+		.map((/** @type {string} */ glob) => {
+			const source = glob
+				.replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+				.replace(/\*\*|\*/g, (star) => (star === "**" ? ".*" : "[^/]*"));
+			return new RegExp(`^${source}$`);
+		});
+	const isDenied = (/** @type {string} */ file) => patterns.some((/** @type {RegExp} */ pattern) => pattern.test(file));
+	for (const settings of ["/c/Users/me/AppData/Roaming", "/home/me/.config", "/Users/me/Library/Application Support"])
+		for (const editor of ["Code", "Code - Insiders", "VSCodium", "Cursor"]) {
+			assert.ok(isDenied(`${settings}/${editor}/User/History/1a2b/x`), `${settings}/${editor}: history`);
+			assert.ok(isDenied(`${settings}/${editor}/Backups/1/file/x`), `${settings}/${editor}: backups`);
+			assert.equal(isDenied(`${settings}/${editor}/User/settings.json`), false, `${settings}/${editor}: settings`);
+		}
+	for (const server of [".vscode-server", ".vscode-server-insiders"])
+		assert.ok(isDenied(`/home/me/${server}/data/User/History/1a2b/x`), server);
+	assert.equal(isDenied("/work/code/backups/a.txt"), false);
 });
 
 test("reads the denied folders from the settings file, and asks when it is broken", (t) => {

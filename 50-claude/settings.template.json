@@ -22,8 +22,19 @@
       "Read(//**/.env.staging)",
       "Read(//**/.env.production)",
       "Read(//**/.env.*.local)",
-      "Read(//**/Code/User/History/**)",
-      "Read(//**/.vscode-server/data/User/History/**)"
+      "Read(//**/Code*/User/History/**)",
+      "Read(//**/VSCodium/User/History/**)",
+      "Read(//**/Cursor/User/History/**)",
+      "Read(//**/.vscode-server*/data/User/History/**)",
+      "Read(//**/AppData/Roaming/Code*/Backups/**)",
+      "Read(//**/AppData/Roaming/VSCodium/Backups/**)",
+      "Read(//**/AppData/Roaming/Cursor/Backups/**)",
+      "Read(//**/.config/Code*/Backups/**)",
+      "Read(//**/.config/VSCodium/Backups/**)",
+      "Read(//**/.config/Cursor/Backups/**)",
+      "Read(//**/Library/Application Support/Code*/Backups/**)",
+      "Read(//**/Library/Application Support/VSCodium/Backups/**)",
+      "Read(//**/Library/Application Support/Cursor/Backups/**)"
     ],
     "ask": [
       "Read(//**/*.pem)",

@@ -27,14 +27,21 @@ const ENV_FILE = String.raw`(?:^|[\s"'=/]|(?<=[\w.~])\\)\.env(?:\.(?!example\b)[
 // The token files are denied by name too, wherever the path starts: `../../.railway/config.json`.
 const TOKEN_FILE = String.raw`(?:^|[\s"'=\\/])\.(?:railway[\\/]config\.json|supabase[\\/]access-token)\b`;
 const HOME = String.raw`(?:~|\$HOME|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)|%USERPROFILE%|[\\/](?:Users|home)[\\/][^\\/"']+)["']?`;
-const SECRET_PATH = String.raw`[\\/]\.ssh[\\/]|[\\/]\.gnupg\b|security-keys|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|${HOME}[\\/]\.(?:railway|supabase)\b|${TOKEN_FILE}|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
+// VS Code and the editors made from it copy what is open, a `.env` too, under another name: the local
+// history and the unsaved files. `Backups` counts only among the programs' settings, since a project
+// may have a `code/backups`; the history's bare path, a search pattern, does not count.
+const EDITOR = String.raw`(?:Code(?: - [a-z]+)?|VSCodium|Cursor)`;
+const EDITOR_HISTORY = String.raw`(?:${EDITOR}|\.vscode-server(?:-insiders)?[\\/]data)[\\/]User[\\/]History`;
+const PROGRAM_SETTINGS = String.raw`(?:\.config|APPDATA[%}]?|AppData[\\/]Roaming|Library[\\/]Application\\? Support)["']?[\\/]`;
+const EDITOR_COPY = String.raw`[\\/]${EDITOR_HISTORY}(?![\w.-])|(?<![\w.-])${EDITOR_HISTORY}[\\/]|${PROGRAM_SETTINGS}${EDITOR}[\\/]Backups(?![\w.-])`;
+const SECRET_PATH = String.raw`${EDITOR_COPY}|[\\/]\.ssh[\\/]|[\\/]\.gnupg\b|security-keys|\.credentials\.json|\bid_(?:rsa|ed25519|ecdsa)\b(?!\.pub)|${HOME}[\\/]\.(?:railway|supabase)\b|${TOKEN_FILE}|(?:[\\/]gh|GitHub CLI)[\\/]hosts\.yml|${ENV_FILE}`;
 // The root of a drive or the home folder, alone or with a trailing slash or `*`.
 const ROOT = String.raw`(?:[a-zA-Z]:|\/(?:mnt\/)?[a-zA-Z]?|~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)[\\/]?\*?(?=$|[\s"'])`;
 const RECURSIVE_DELETE = String.raw`(?:\brm\s+(?:-\S+\s+)*-[a-zA-Z]*[rR]\S*(?:\s+-\S+)*|\bRemove-Item\b(?=[^\n]*-Recurse)[^\n]*?|\b(?:rd|rmdir)(?=((?:\s+\/[sq])+))\1)`;
 
 /** @typedef {{ pattern: RegExp, quoted?: boolean, reason: string }} FloorRule */
 
-const SECRET_REASON = "it reads or copies a secret (a key, a token file or a real `.env`): the user reads it, never the agent.";
+const SECRET_REASON = "it reads or copies a secret (a key, a token file, a real `.env` or an editor's copy of one): the user reads it, never the agent.";
 
 /** @type {FloorRule[]} */
 export const FLOOR_RULES = [
