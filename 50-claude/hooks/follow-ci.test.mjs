@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decideCiState, listPushDirs, replaceSuperseded, toNativePath, waitForCiState } from "./follow-ci.mjs";
+import { decideCiState, listPushDirs, replaceSuperseded, takeAlerts, toNativePath, waitForCiState } from "./follow-ci.mjs";
 
 test("a Git Bash path is read as a Windows path", () => {
 	assert.equal(toNativePath("/d/Dev/projects/core"), "D:/Dev/projects/core");
@@ -151,6 +151,39 @@ test("a run that appears seconds after the push is followed", async () => {
 	const { state, waitedMs } = await followPush([[], [pushRun("queued", null)]]);
 	assert.equal(state, "running");
 	assert.ok(waitedMs < 10_000, `waited ${waitedMs} ms`);
+});
+
+/** Which of the states of one push, seen at the end of one turn after another, hold it. @param {any[]} states */
+function listHeld(states) {
+	/** @type {any} */
+	let push = { repo: "o/r", sha: "abc", pushedAt: 0 };
+	return states.map((ciState) => {
+		const held = takeAlerts([{ push, ciState }], 1).length > 0;
+		// The record goes through a file between two turns.
+		push = JSON.parse(JSON.stringify(push));
+		return held;
+	});
+}
+
+test("a red CI holds one turn, and again only if it turns red after running again", () => {
+	assert.deepEqual(listHeld(["failed", "failed", "failed"]), [true, false, false]);
+	assert.deepEqual(listHeld(["running", "failed", "failed"]), [true, true, false]);
+	assert.deepEqual(listHeld(["failed", "running", "failed", "failed"]), [true, true, true, false]);
+	assert.deepEqual(listHeld(["failed", "unknown", "failed"]), [true, false, false]);
+});
+
+test("a red CI already told does not hide that of another commit", () => {
+	const told = { repo: "o/r", sha: "abc", pushedAt: 0, toldState: /** @type {const} */ ("failed") };
+	const fresh = { repo: "o/r", sha: "def", pushedAt: 0 };
+	const alerts = takeAlerts([{ push: told, ciState: "failed" }, { push: fresh, ciState: "failed" }], 1);
+	assert.deepEqual(alerts.map(({ push }) => push.sha), ["def"]);
+});
+
+test("a running CI holds every turn, up to three times in a row; a red one is told even after them", () => {
+	const push = { repo: "o/r", sha: "abc", pushedAt: 0 };
+	const holds = (/** @type {any} */ ciState, /** @type {number} */ blocks) => takeAlerts([{ push, ciState }], blocks).length > 0;
+	assert.deepEqual([1, 2, 3, 4].map((blocks) => holds("running", blocks)), [true, true, true, false]);
+	assert.equal(holds("failed", 5), true);
 });
 
 test("GitHub not answering is not taken for a branch without CI", async () => {

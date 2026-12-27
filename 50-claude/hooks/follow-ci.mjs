@@ -6,15 +6,16 @@
 // release went out red on 2026-11-27 and nobody looked until the user did. So it is enforced:
 // - PostToolUse: after a Bash or PowerShell command with `git push` of a branch, it records the
 //   repository and the commit pushed, and reminds Claude to watch that run.
-// - Stop: while a run that the push started is queued, running or red, the turn does not end. A
-//   green run leaves the record, and so does a red one once a later run of its branch is green; a
-//   push that started no run (its branch has no CI) leaves it too.
+// - Stop: while a run that the push started is queued or running, the turn does not end, nor the
+//   first time it is red. A green run leaves the record, and so does a red one once a later run of
+//   its branch is green; a push that started no run (its branch has no CI) leaves it too.
 //
 // Only runs of the `push` event count: one started by hand or by a schedule on the same commit
 // belongs to someone else.
 //
-// The record lives in the system's temp folder, one file per session. `stop_hook_active` avoids a
-// loop: after three blocks in a row for the same commits, Claude may stop, and says why.
+// The record lives in the system's temp folder, one file per session. A red CI stays in it until it
+// is green, but holds only one turn. `stop_hook_active` avoids a loop with a running one: after
+// three blocks in a row, Claude may stop.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -32,7 +33,7 @@ const MAX_BLOCKS = 3;
 const WATCH_COMMAND = "`gh run watch <id> -R <repo> --exit-status --interval 60`";
 
 /**
- * @typedef {{ repo: string; sha: string; pushedAt: number }} Push
+ * @typedef {{ repo: string; sha: string; pushedAt: number; toldState?: CiState }} Push
  * @typedef {{ status: string; conclusion: string | null; workflowName: string; headBranch: string }} Run
  * @typedef {"running" | "failed" | "green" | "none" | "unknown"} CiState
  */
@@ -238,10 +239,25 @@ function recordPushes(input) {
 		JSON.stringify({
 			hookSpecificOutput: {
 				hookEventName: "PostToolUse",
-				additionalContext: `Pushed ${names}. If the push started a run (\`gh run list -R <repo> --commit <sha> --event push\`), follow it now with ${WATCH_COMMAND} until it is green; a red run is fixed before any other work. The turn cannot end while it runs or is red. No run after 30 seconds: that branch has no CI to follow.`,
+				additionalContext: `Pushed ${names}. If the push started a run (\`gh run list -R <repo> --commit <sha> --event push\`), follow it now with ${WATCH_COMMAND} until it is green; a red run is fixed before any other work. The turn cannot end while it runs, nor when it first turns red. No run after 30 seconds: that branch has no CI to follow.`,
 			},
 		}),
 	);
+}
+
+/**
+ * The pushes that hold the turn, which keep the state they are told in. A red CI is told once: what
+ * fixes it may depend on someone else, and each block costs one more round of the model. It is told
+ * again if it goes red after running again. A running one holds up to `MAX_BLOCKS` times in a row.
+ * @param {{ push: Push; ciState: CiState }[]} open
+ * @param {number} blocks
+ */
+export function takeAlerts(open, blocks) {
+	const alerts = open.filter(({ push, ciState }) =>
+		ciState === "failed" ? push.toldState !== "failed" : ciState === "running" && blocks <= MAX_BLOCKS,
+	);
+	for (const { push, ciState } of open) if (ciState !== "unknown") push.toldState = ciState;
+	return alerts;
 }
 
 /** @param {HookInput} input */
@@ -257,22 +273,22 @@ async function checkPushes(input) {
 		rmSync(getStateFile(input.session_id), { force: true });
 		return;
 	}
-	// One GitHub did not answer for stays recorded for the next turn, and does not hold this one.
-	const pending = open.filter(({ ciState }) => ciState !== "unknown");
-	if (pending.length === 0) {
-		writeState(input.session_id, state);
-		const names = open.map(({ push }) => `${push.repo}@${push.sha.slice(0, 7)}`).join(", ");
+	state.blocks = input.stop_hook_active ? state.blocks + 1 : 1;
+	const alerts = takeAlerts(open, state.blocks);
+	writeState(input.session_id, state);
+	if (alerts.length === 0) {
+		// One GitHub did not answer for stays recorded for the next turn, and does not hold this one.
+		const unread = open.filter(({ ciState }) => ciState === "unknown");
+		if (unread.length === 0) return;
+		const names = unread.map(({ push }) => `${push.repo}@${push.sha.slice(0, 7)}`).join(", ");
 		process.stdout.write(
 			JSON.stringify({ systemMessage: `follow-ci: gh did not answer for ${names}; its CI is checked again when the next turn ends.` }),
 		);
 		return;
 	}
-	state.blocks = input.stop_hook_active ? state.blocks + 1 : 1;
-	writeState(input.session_id, state);
-	if (state.blocks > MAX_BLOCKS) return;
-	const lines = pending.map(
+	const lines = alerts.map(
 		({ push, ciState }) =>
-			`${push.repo}@${push.sha.slice(0, 7)}: ${ciState === "failed" ? "CI is red, fix it" : "CI is still running, watch it"}`,
+			`${push.repo}@${push.sha.slice(0, 7)}: ${ciState === "failed" ? "CI is red, fix it, or say what it waits for" : "CI is still running, watch it"}`,
 	);
 	process.stdout.write(
 		JSON.stringify({
