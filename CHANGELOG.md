@@ -31,7 +31,8 @@ every command because it cannot find `block-shell-edits.mjs`, the installer did 
 - `follow-ci.mjs` holds a turn only for the runs that its own push started: not after
   `git push --help` or a commit message that mentions a push, not for runs started by hand or by a
   schedule on the same commit, and not for a branch whose push starts no run.
-- `follow-ci.mjs` holds a single turn for a red CI, not every turn until it is green.
+- `follow-ci.mjs` no longer holds every turn for a red CI that waits for someone else: an open issue
+  with `CI red: <commit>` owns it.
 - `extensions.txt` installs the native TypeScript extension, which the VS Code settings turn on.
 
 ## [2.0.0] - 2026-12-26

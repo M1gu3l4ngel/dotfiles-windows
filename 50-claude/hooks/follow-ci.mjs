@@ -6,16 +6,19 @@
 // release went out red on 2026-11-27 and nobody looked until the user did. So it is enforced:
 // - PostToolUse: after a Bash or PowerShell command with `git push` of a branch, it records the
 //   repository and the commit pushed, and reminds Claude to watch that run.
-// - Stop: while a run that the push started is queued or running, the turn does not end, nor the
-//   first time it is red. A green run leaves the record, and so does a red one once a later run of
-//   its branch is green; a push that started no run (its branch has no CI) leaves it too.
+// - Stop: while a run that the push started is queued or running, or red with no open issue, the
+//   turn does not end. A green run leaves the record, and so does a red one once a later run of its
+//   branch is green; a push that started no run (its branch has no CI) leaves it too.
+//
+// A red CI may wait for someone else, and each block costs one more round of the model. So it stops
+// holding when an open issue carries its mark, `CI red: <commit>`: the failure has an owner and is
+// not lost with the session. If that issue is closed and the CI is still red, it is told once more.
 //
 // Only runs of the `push` event count: one started by hand or by a schedule on the same commit
 // belongs to someone else.
 //
-// The record lives in the system's temp folder, one file per session. A red CI stays in it until it
-// is green, but holds only one turn. `stop_hook_active` avoids a loop with a running one: after
-// three blocks in a row, Claude may stop.
+// The record lives in the system's temp folder, one file per session. `stop_hook_active` avoids a
+// loop: after three blocks in a row, Claude may stop until the next turn.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -35,7 +38,8 @@ const WATCH_COMMAND = "`gh run watch <id> -R <repo> --exit-status --interval 60`
 /**
  * @typedef {{ repo: string; sha: string; pushedAt: number; toldState?: CiState }} Push
  * @typedef {{ status: string; conclusion: string | null; workflowName: string; headBranch: string }} Run
- * @typedef {"running" | "failed" | "green" | "none" | "unknown"} CiState
+ * @typedef {"running" | "failed" | "tracked" | "closed" | "green" | "none" | "unknown"} CiState
+ *   A red CI is "failed" without an issue, "tracked" with an open one, "closed" with a closed one.
  */
 
 /**
@@ -239,25 +243,65 @@ function recordPushes(input) {
 		JSON.stringify({
 			hookSpecificOutput: {
 				hookEventName: "PostToolUse",
-				additionalContext: `Pushed ${names}. If the push started a run (\`gh run list -R <repo> --commit <sha> --event push\`), follow it now with ${WATCH_COMMAND} until it is green; a red run is fixed before any other work. The turn cannot end while it runs, nor when it first turns red. No run after 30 seconds: that branch has no CI to follow.`,
+				additionalContext: `Pushed ${names}. If the push started a run (\`gh run list -R <repo> --commit <sha> --event push\`), follow it now with ${WATCH_COMMAND} until it is green; a red run is fixed before any other work. The turn cannot end while it runs, or while it is red without an open issue. No run after 30 seconds: that branch has no CI to follow.`,
 			},
 		}),
 	);
 }
 
+/** The text that an issue or its comment carries to own a red CI. @param {Push} push */
+const getMark = (push) => `CI red: ${push.sha.slice(0, 7)}`;
+
 /**
- * The pushes that hold the turn, which keep the state they are told in. A red CI is told once: what
- * fixes it may depend on someone else, and each block costs one more round of the model. It is told
- * again if it goes red after running again. A running one holds up to `MAX_BLOCKS` times in a row.
+ * The states of the issues that carry a push's mark, in any repository of its owner: a team may
+ * keep the tasks of several repositories in one.
+ * @param {Push} push
+ * @returns {{ state: string }[]}
+ */
+function listMarkedIssues(push) {
+	const owner = push.repo.split("/")[0];
+	// Without the colon, which gh takes for a filter; GitHub ignores it in the text it searches.
+	const phrase = `"${getMark(push).replace(":", "")}"`;
+	return JSON.parse(runText("gh", ["search", "issues", phrase, "--owner", owner, "--json", "state"], undefined));
+}
+
+/**
+ * Whether a red CI has an issue; "unknown" when GitHub does not answer.
+ * @param {Push} push
+ * @param {(push: Push) => { state: string }[]} list
+ * @returns {CiState}
+ */
+export function trackFailure(push, list = listMarkedIssues) {
+	try {
+		const issues = list(push);
+		if (issues.length === 0) return "failed";
+		return issues.some(({ state }) => state.toLowerCase() === "open") ? "tracked" : "closed";
+	} catch {
+		return "unknown";
+	}
+}
+
+/**
+ * The pushes that hold the turn; each keeps the state it was seen in. A running CI, or a red one
+ * without an issue, holds up to `MAX_BLOCKS` times in a row; one whose issue was closed, once.
  * @param {{ push: Push; ciState: CiState }[]} open
  * @param {number} blocks
  */
 export function takeAlerts(open, blocks) {
 	const alerts = open.filter(({ push, ciState }) =>
-		ciState === "failed" ? push.toldState !== "failed" : ciState === "running" && blocks <= MAX_BLOCKS,
+		ciState === "closed"
+			? push.toldState !== "closed"
+			: (ciState === "running" || ciState === "failed") && blocks <= MAX_BLOCKS,
 	);
 	for (const { push, ciState } of open) if (ciState !== "unknown") push.toldState = ciState;
 	return alerts;
+}
+
+/** What to do about a push that holds the turn. @param {Push} push @param {CiState} ciState */
+function describeAlert(push, ciState) {
+	if (ciState === "running") return "CI is still running, watch it";
+	if (ciState === "closed") return "CI is still red and its issue is closed: run it again until green, or reopen the issue";
+	return `CI is red, fix it now. If the fix depends on someone else, find or open the issue of that work and write \`${getMark(push)}\` in it or in a comment: while it is open, this CI no longer holds you`;
 }
 
 /** @param {HookInput} input */
@@ -265,7 +309,10 @@ async function checkPushes(input) {
 	const state = readState(input.session_id);
 	if (state.pushes.length === 0) return;
 	const checked = await Promise.all(
-		state.pushes.map(async (push) => ({ push, ciState: await waitForCiState(push) })),
+		state.pushes.map(async (push) => {
+			const ciState = await waitForCiState(push);
+			return { push, ciState: ciState === "failed" ? trackFailure(push) : ciState };
+		}),
 	);
 	const open = checked.filter(({ ciState }) => ciState !== "green" && ciState !== "none");
 	state.pushes = open.map(({ push }) => push);
@@ -286,10 +333,7 @@ async function checkPushes(input) {
 		);
 		return;
 	}
-	const lines = alerts.map(
-		({ push, ciState }) =>
-			`${push.repo}@${push.sha.slice(0, 7)}: ${ciState === "failed" ? "CI is red, fix it, or say what it waits for" : "CI is still running, watch it"}`,
-	);
+	const lines = alerts.map(({ push, ciState }) => `${push.repo}@${push.sha.slice(0, 7)}: ${describeAlert(push, ciState)}`);
 	process.stdout.write(
 		JSON.stringify({
 			decision: "block",

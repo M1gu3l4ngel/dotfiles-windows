@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decideCiState, listPushDirs, replaceSuperseded, takeAlerts, toNativePath, waitForCiState } from "./follow-ci.mjs";
+import { decideCiState, listPushDirs, replaceSuperseded, takeAlerts, toNativePath, trackFailure, waitForCiState } from "./follow-ci.mjs";
 
 test("a Git Bash path is read as a Windows path", () => {
 	assert.equal(toNativePath("/d/Dev/projects/core"), "D:/Dev/projects/core");
@@ -165,25 +165,39 @@ function listHeld(states) {
 	});
 }
 
-test("a red CI holds one turn, and again only if it turns red after running again", () => {
-	assert.deepEqual(listHeld(["failed", "failed", "failed"]), [true, false, false]);
-	assert.deepEqual(listHeld(["running", "failed", "failed"]), [true, true, false]);
-	assert.deepEqual(listHeld(["failed", "running", "failed", "failed"]), [true, true, true, false]);
-	assert.deepEqual(listHeld(["failed", "unknown", "failed"]), [true, false, false]);
+test("a red CI holds every turn until an open issue owns it", () => {
+	assert.deepEqual(listHeld(["failed", "failed", "tracked", "tracked"]), [true, true, false, false]);
+	assert.deepEqual(listHeld(["tracked", "running", "failed"]), [false, true, true]);
 });
 
-test("a red CI already told does not hide that of another commit", () => {
-	const told = { repo: "o/r", sha: "abc", pushedAt: 0, toldState: /** @type {const} */ ("failed") };
-	const fresh = { repo: "o/r", sha: "def", pushedAt: 0 };
-	const alerts = takeAlerts([{ push: told, ciState: "failed" }, { push: fresh, ciState: "failed" }], 1);
-	assert.deepEqual(alerts.map(({ push }) => push.sha), ["def"]);
+test("a red CI whose issue is closed holds once more, and again if the issue was reopened", () => {
+	assert.deepEqual(listHeld(["tracked", "closed", "closed"]), [false, true, false]);
+	assert.deepEqual(listHeld(["closed", "unknown", "closed"]), [true, false, false]);
+	assert.deepEqual(listHeld(["closed", "tracked", "closed"]), [true, false, true]);
 });
 
-test("a running CI holds every turn, up to three times in a row; a red one is told even after them", () => {
+test("a red CI with an issue does not hide that of another commit", () => {
+	const push = (/** @type {string} */ sha) => ({ repo: "o/r", sha, pushedAt: 0 });
+	const alerts = takeAlerts([{ push: push("abc"), ciState: "tracked" }, { push: push("def"), ciState: "failed" }], 1);
+	assert.deepEqual(alerts.map(({ push: { sha } }) => sha), ["def"]);
+});
+
+test("a running or red CI holds up to three times in a row", () => {
 	const push = { repo: "o/r", sha: "abc", pushedAt: 0 };
-	const holds = (/** @type {any} */ ciState, /** @type {number} */ blocks) => takeAlerts([{ push, ciState }], blocks).length > 0;
-	assert.deepEqual([1, 2, 3, 4].map((blocks) => holds("running", blocks)), [true, true, true, false]);
-	assert.equal(holds("failed", 5), true);
+	for (const ciState of /** @type {const} */ (["running", "failed"])) {
+		assert.deepEqual([1, 2, 3, 4].map((blocks) => takeAlerts([{ push, ciState }], blocks).length), [1, 1, 1, 0], ciState);
+	}
+});
+
+test("only an open issue with the mark owns a red CI", () => {
+	const push = { repo: "o/r", sha: "abcdef0123", pushedAt: 0 };
+	const track = (/** @type {string[]} */ ...states) => trackFailure(push, () => states.map((state) => ({ state })));
+	assert.equal(track(), "failed");
+	assert.equal(track("open"), "tracked");
+	assert.equal(track("closed", "open"), "tracked");
+	assert.equal(track("closed"), "closed");
+	const offline = () => { throw new Error("offline"); };
+	assert.equal(trackFailure(push, offline), "unknown");
 });
 
 test("GitHub not answering is not taken for a branch without CI", async () => {
