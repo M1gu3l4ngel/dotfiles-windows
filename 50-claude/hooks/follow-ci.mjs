@@ -58,6 +58,17 @@ function isDeletion(args) {
 }
 
 /**
+ * A command without the quoted texts that only mention a push, such as a commit message or a search.
+ * What a shell runs (`bash -c "…"`) and the folders of `cd` and `-C` stay.
+ * @param {string} command
+ */
+function dropQuotedMentions(command) {
+	return command.replace(/(?<!\bcd\s+|-C\s+|sh\s+-c\s+)(?:"(?:\\.|[^"\\])*"|'[^']*')/g, (text) =>
+		/\bpush\b/.test(text) ? '""' : text,
+	);
+}
+
+/**
  * The folders where a command pushed a branch: the folder of each `git push` is the last `cd`
  * before it, or `git -C <dir>`, or the session's folder. A push that only sends tags or deletes
  * branches starts no branch CI, and one that asks for help or is a dry run sends nothing.
@@ -69,7 +80,7 @@ export function listPushDirs(command, cwd) {
 	/** @type {string[]} */
 	const dirs = [];
 	let current = cwd;
-	for (const part of command.split(/&&|;|\|\||\n/)) {
+	for (const part of dropQuotedMentions(command).split(/&&|;|\|\||\n/)) {
 		const segment = part.trim();
 		const cd = /^cd\s+("([^"]+)"|'([^']+)'|(\S+))/.exec(segment);
 		if (cd) current = toNativePath(cd[2] ?? cd[3] ?? cd[4] ?? current);

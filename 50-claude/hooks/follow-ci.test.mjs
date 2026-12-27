@@ -32,6 +32,25 @@ test("asking for the help of git push is not a push", () => {
 	assert.deepEqual(listPushDirs("git push origin fix-h", "D:/x"), ["D:/x"]);
 });
 
+test("a quoted text that mentions git push is not a push", () => {
+	const mentions = [
+		'git commit -m "fix: x" -m "- Explain git push origin main.\n- git push is grouped."',
+		"grep -rn 'git push origin' docs",
+		'git log --grep="git push" && git status',
+		"git commit -m \"$(cat <<'EOF'\nfix: x\n\ngit push origin main\nEOF\n)\"",
+	];
+	for (const command of mentions) assert.deepEqual(listPushDirs(command, "D:/x"), [], command);
+	const pushes = [
+		'git commit -m "say git push" && git push origin main',
+		'git commit -m "don\'t" && git push origin \'main\'',
+		'bash -c "git push origin main"',
+		"timeout 60 git push origin main",
+	];
+	for (const command of pushes) assert.deepEqual(listPushDirs(command, "D:/x"), ["D:/x"], command);
+	assert.deepEqual(listPushDirs('cd "D:/push here" && git push', "C:/x"), ["D:/push here"]);
+	assert.deepEqual(listPushDirs('git -C "D:/push here" push', "C:/x"), ["D:/push here"]);
+});
+
 test("deleting a branch starts no CI, unless the same push sends another", () => {
 	for (const args of ["origin --delete old", "--delete origin old", "-d origin old", "-qd origin a b", "origin :old", "origin ':old' :b 2>&1"]) {
 		assert.deepEqual(listPushDirs(`git push ${args}`, "D:/x"), [], args);

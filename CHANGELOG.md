@@ -28,8 +28,8 @@ every command because it cannot find `block-shell-edits.mjs`, the installer did 
 - `follow-ci.mjs` no longer waits for a run after a push that only deletes branches, and follows one
   whose output goes to a command with `-n`, as in `git push origin main | tail -n 1`.
 - `follow-ci.mjs` holds a turn only for the runs that its own push started: not after
-  `git push --help`, not for runs started by hand or by a schedule on the same commit, and not for a
-  branch whose push starts no run.
+  `git push --help` or a commit message that mentions a push, not for runs started by hand or by a
+  schedule on the same commit, and not for a branch whose push starts no run.
 - `extensions.txt` installs the native TypeScript extension, which the VS Code settings turn on.
 
 ## [2.0.0] - 2026-12-26
