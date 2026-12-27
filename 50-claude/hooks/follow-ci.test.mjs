@@ -3,7 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decideCiState, listPushDirs, replaceSuperseded, toNativePath } from "./follow-ci.mjs";
+import { decideCiState, listPushDirs, replaceSuperseded, toNativePath, waitForCiState } from "./follow-ci.mjs";
 
 test("a Git Bash path is read as a Windows path", () => {
 	assert.equal(toNativePath("/d/Dev/projects/core"), "D:/Dev/projects/core");
@@ -23,6 +23,13 @@ test("a push of tags only, or a dry run, starts no branch CI", () => {
 	assert.deepEqual(listPushDirs("git push --tags", "D:/x"), []);
 	assert.deepEqual(listPushDirs("git push --dry-run origin main", "D:/x"), []);
 	assert.deepEqual(listPushDirs("git push -n origin main", "D:/x"), []);
+});
+
+test("asking for the help of git push is not a push", () => {
+	for (const args of ["--help", "-h", "--help 2>&1 | head -20", "origin main -h"]) {
+		assert.deepEqual(listPushDirs(`git push ${args}`, "D:/x"), [], args);
+	}
+	assert.deepEqual(listPushDirs("git push origin fix-h", "D:/x"), ["D:/x"]);
 });
 
 test("deleting a branch starts no CI, unless the same push sends another", () => {
@@ -53,24 +60,22 @@ test("both pushes of a release count once, by their branch", () => {
 	);
 });
 
-test("the turn waits while a run is queued or running, and right after the push", () => {
-	assert.equal(decideCiState([], 10_000), "running");
-	assert.equal(
-		decideCiState([{ status: "in_progress", conclusion: null, name: "CI" }], 60_000),
-		"running",
-	);
+test("the turn waits while a run is queued or running", () => {
+	for (const status of ["queued", "in_progress"]) {
+		assert.equal(decideCiState([{ status, conclusion: null, name: "CI" }]), "running");
+	}
 });
 
 test("a red run blocks, a green or skipped one lets the turn end", () => {
 	const run = (conclusion) => ({ status: "completed", conclusion, name: "CI" });
-	assert.equal(decideCiState([run("success"), run("failure")], 0), "failed");
-	assert.equal(decideCiState([run("success"), run("skipped")], 0), "green");
+	assert.equal(decideCiState([run("success"), run("failure")]), "failed");
+	assert.equal(decideCiState([run("success"), run("skipped")]), "green");
 });
 
 test("a red run counts as the newest run of its workflow on its branch", () => {
 	const run = (status, conclusion) => ({ status, conclusion, workflowName: "CI", headBranch: "main" });
 	const red = run("completed", "failure");
-	const stateWith = (newest) => decideCiState(replaceSuperseded([red], () => newest), 0);
+	const stateWith = (newest) => decideCiState(replaceSuperseded([red], () => newest));
 	assert.equal(stateWith(run("completed", "success")), "green");
 	assert.equal(stateWith(run("in_progress", null)), "running");
 	assert.equal(stateWith(red), "failed");
@@ -83,6 +88,52 @@ test("a green run is not looked up again", () => {
 	assert.deepEqual(replaceSuperseded([green], lookUp), [green]);
 });
 
-test("a commit with no run after the grace period has no CI to follow", () => {
-	assert.equal(decideCiState([], 10 * 60 * 1000), "none");
+/**
+ * The state of a push made now, with GitHub's answers in order (the last one repeats) and no real
+ * wait; returns also what was asked and how long it would have waited.
+ * @param {(any[] | Error)[]} answers
+ */
+async function followPush(answers) {
+	/** @type {string[][]} */
+	const asked = [];
+	let waitedMs = 0;
+	const list = (/** @type {string[]} */ args) => {
+		const answer = answers[Math.min(asked.length, answers.length - 1)];
+		asked.push(args);
+		if (answer instanceof Error) throw answer;
+		return answer;
+	};
+	const wait = async (/** @type {number} */ ms) => void (waitedMs += ms);
+	const state = await waitForCiState({ repo: "o/r", sha: "abc", pushedAt: Date.now() }, list, wait);
+	return { state, asked, waitedMs };
+}
+
+const pushRun = (/** @type {string} */ status, /** @type {string | null} */ conclusion) => ({
+	status,
+	conclusion,
+	workflowName: "CI",
+	headBranch: "main",
+});
+
+test("only the runs of the push event count, also when looking for a newer one", async () => {
+	const { state, asked } = await followPush([[pushRun("completed", "failure")], [pushRun("completed", "success")]]);
+	assert.equal(state, "green");
+	assert.equal(asked.length, 2);
+	for (const args of asked) assert.equal(args[args.indexOf("--event") + 1], "push");
+});
+
+test("a push that starts no run lets the turn end, after the time GitHub may take to create one", async () => {
+	const { state, waitedMs } = await followPush([[]]);
+	assert.equal(state, "none");
+	assert.ok(waitedMs >= 25_000 && waitedMs <= 35_000, `waited ${waitedMs} ms`);
+});
+
+test("a run that appears seconds after the push is followed", async () => {
+	const { state, waitedMs } = await followPush([[], [pushRun("queued", null)]]);
+	assert.equal(state, "running");
+	assert.ok(waitedMs < 10_000, `waited ${waitedMs} ms`);
+});
+
+test("GitHub not answering is not taken for a branch without CI", async () => {
+	assert.equal((await followPush([new Error("offline")])).state, "unknown");
 });
