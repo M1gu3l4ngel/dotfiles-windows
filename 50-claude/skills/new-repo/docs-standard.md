@@ -131,7 +131,6 @@ cambia para él.
 - **Tablas solo para datos cortos** (un nombre, una ruta, un valor), con ninguna fila de más de
   120 caracteres: Prettier rellena cada columna hasta su celda más larga, y una frase en una
   celda estira la tabla entera hasta que no se lee en el editor. Lo que necesita una frase va
-  en una lista, con el término en negrita. Lo comprueba `check-docs.mjs`, el mismo límite que
-  el `pnpm check` de un cerebro y el `check:markdown-tables` de Core.
+  en una lista, con el término en negrita. Lo comprueba `check-docs.mjs`.
 - Nunca un correo personal, un usuario local ni el nombre de un cliente: el contacto
   es GitHub o el correo de la organización.
