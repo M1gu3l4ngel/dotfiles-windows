@@ -28,8 +28,7 @@ They are in Spanish, like `CLAUDE.md`, which also includes the names the user gi
 from the file Creaskar Office keeps in the home folder.
 
 - **`repo-defaults.md`**: how work is done in a repo with no rules of its own: closing at the root,
-  security, sharing the PC with other agents, commits and pushes, delegation, findings, tasks,
-  formatting, names, pnpm, compaction.
+  commits and pushes, delegation, findings, tasks, formatting, names, pnpm, compaction.
 
 What every repo has is in [the skill](#the-new-repo-skill), which loads only when a repo is created or
 completed.
@@ -43,7 +42,11 @@ rule. It goes in the repo's `.claude/settings.json`
 ```
 
 The exclusion works on whole files, which is why these rules are not in `CLAUDE.md`: what protects any
-folder stays there and always loads.
+folder, such as the security rules and how several agents share one PC, stays there and loads also in a
+repo that leaves these out. A repo could still name `CLAUDE.md` in the same setting, so read the
+`claudeMdExcludes` of a clone you do not know: only a
+[managed `CLAUDE.md`](https://code.claude.com/docs/en/memory#deploy-organization-wide-claude-md) cannot
+be excluded. The hooks and the permissions do not depend on it.
 
 ### The new-repo skill
 

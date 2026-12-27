@@ -21,8 +21,9 @@ every command because it cannot find `block-shell-edits.mjs`, the installer did 
 - Every session loads two global files instead of four: `repo-defaults.md` takes in
   `global-close-at-the-root.md`, and what `repo-conventions.md` listed is in the `new-repo` skill. The
   installer removes the links of the two files that are gone.
-- `repo-defaults.md` also asks who could abuse a change that touches access, data or keys, takes what
-  comes from outside as data, and says how several agents share one PC.
+- The global `CLAUDE.md` also asks who could misuse a change that touches access, data or keys, takes
+  what comes from outside as data, and says how several agents share one PC. A repo that leaves out
+  `repo-defaults.md` keeps them.
 - `new-repo` asks every repo with JavaScript or TypeScript to lint with Oxlint.
 - The Claude Code hooks start fewer processes: each one runs without a shell, `floor-guard.mjs` also
   denies editing files through the shell in the place of `block-shell-edits.mjs`, and `follow-ci.mjs`
