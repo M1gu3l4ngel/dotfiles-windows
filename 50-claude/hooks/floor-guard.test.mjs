@@ -47,6 +47,39 @@ test("denies git reset --hard and lets the other resets through", () => {
 	assertAll(["git reset HEAD -- file.ts", "git reset --soft HEAD~1", "git restore file.ts"], "allow");
 });
 
+test("denies the git help that opens a browser, and says what prints in the terminal", () => {
+	const opens = [
+		"git push --help",
+		"git push --help 2>&1 | head -40",
+		"git --no-pager log --help",
+		'git -C "D:/My repo" push --help',
+		"cd x && git worktree --help",
+		"git help push",
+		"git help -w push",
+		"if ($true) { git help rebase }",
+	];
+	assertAll(opens, "deny");
+	for (const command of opens) assert.match(findFloorRule(command)?.reason ?? "", /git <command> -h/, command);
+	assertAll(
+		[
+			"git push -h",
+			"git push -h 2>&1 | head -40",
+			"git --help",
+			"git help",
+			"git help -a",
+			"git help 2>&1 | head",
+			"git stash push --help",
+			"git log | grep --help",
+			"gh pr --help",
+			'git commit -m "Deny git push --help and git help push"',
+			"grep -rn 'git help push' docs",
+			'git log --grep "git push --help"',
+			"git add help.md",
+		],
+		"allow",
+	);
+});
+
 test("denies deleting a drive or the home folder, never a named folder", () => {
 	assertAll(
 		[

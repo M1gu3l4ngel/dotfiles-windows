@@ -86,6 +86,8 @@ What it denies:
 - Editing a file through the shell: `sed -i`, redirections, heredocs into an interpreter and the like.
   Files are changed with Edit or Write. Temporary files pass.
 - A forced push, `git reset --hard`, deleting a drive or the home folder, and formatting a disk.
+- `git <command> --help` and `git help <command>`, which open a page in the browser on Windows.
+  `git <command> -h` prints the options in the terminal and passes.
 - Reading, copying, moving, packing or sending a secret: a key, a token file, a real `.env` or an
   editor's copy of one. It follows a list piped to a reader, a loop, a `cd` into the folder and code
   written in the command (`node -e`, `python -c`).

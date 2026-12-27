@@ -14,6 +14,7 @@ every command because it cannot find `block-shell-edits.mjs`, the installer did 
 
 - `new-repo` brings a Playwright configuration for the repos with a web interface.
 - The Oxc extension of VS Code, which shows what Oxlint finds while you edit.
+- `floor-guard.mjs` denies the git help that opens a page in the browser, and names `git <command> -h`.
 
 ### Changed
 

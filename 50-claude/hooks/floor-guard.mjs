@@ -155,6 +155,13 @@ export const FLOOR_RULES = [
 		reason: "git reset --hard discards uncommitted work: commit it, or use `git switch` or `git restore` on named paths.",
 	},
 	{
+		name: "git-help-page",
+		// Git takes `--help` for `git help` only right after the command. `git help -a`, `git help` and
+		// `git --help` print in the terminal.
+		pattern: new RegExp(String.raw`${GIT}(?:[a-z][\w-]*\s+--help(?![\w-])|help\s+(?:-\S+\s+)*[a-z])`),
+		reason: "on Windows it opens a page in the user's browser and prints nothing: `git <command> -h` prints the options in the terminal.",
+	},
+	{
 		name: "root-delete",
 		pattern: new RegExp(String.raw`${RECURSIVE_DELETE}\s+["']?${ROOT}`, "i"),
 		quoted: true,
