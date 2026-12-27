@@ -23,6 +23,8 @@ every command because it cannot find `block-shell-edits.mjs`, the installer did 
   denies editing files through the shell in the place of `block-shell-edits.mjs`, and `follow-ci.mjs`
   runs only after a git command. `install-settings.mjs` registers the template's hooks as the
   template does, also where a machine changed them.
+- `docs/gpg-signing.md` caches the signing passphrase for 24 hours, and says that reloading the agent
+  forgets it.
 
 ### Fixed
 

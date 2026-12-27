@@ -134,23 +134,30 @@ was set up correctly do not change retroactively if they were not signed.
 File: `%APPDATA%\gnupg\gpg-agent.conf`
 
 ```ini
-default-cache-ttl 600
-max-cache-ttl 7200
+default-cache-ttl 86400
+max-cache-ttl 86400
 pinentry-program C:/Program Files/Gpg4win/bin/pinentry.exe
 ```
 
-- `default-cache-ttl` (600 s, 10 min): sliding window from the **last use**;
+- `default-cache-ttl` (86400 s, 24 h): sliding window from the **last use**;
   every commit inside the window restarts the counter.
-- `max-cache-ttl` (7200 s, 2 h): absolute limit since you entered it.
+- `max-cache-ttl` (86400 s, 24 h): absolute limit since you entered it. Do not go over
+  24 hours: while the passphrase is cached, any program of your session can sign as you.
 - `pinentry-program`: the Gpg4win graphical pinentry, which opens the dialog with
   the focus on the passphrase field.
 
-It asks again when the first of the two happens: 10 min without signing, or
-two hours since you typed it. After editing the file, reload the agent:
+So it asks once a day, 24 hours after you typed it, and after each restart of Windows. To go
+back to 12 hours, write `43200` in both lines.
+
+After editing the file, reload the agent from any PowerShell window, without administrator:
 
 ```powershell
-gpg-connect-agent reloadagent /bye
+& "C:\Program Files\GnuPG\bin\gpg-connect-agent.exe" reloadagent /bye
 ```
+
+Reloading [forgets the cached passphrase](https://www.gnupg.org/documentation/manuals/gnupg/Agent-Signals.html):
+the next commit asks for it. If something is signing on its own, wait until the passphrase expires
+and reload then.
 
 ## Backup (required)
 
