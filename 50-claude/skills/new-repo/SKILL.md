@@ -61,7 +61,9 @@ al pie de la letra; si no está claro de quién es el código, se pregunta.
   [Oxlint](https://oxc.rs/docs/guide/usage/linter/config) y ningún otro, con `defineConfig` de
   `oxlint` y las excepciones con su motivo. En `package.json`, `"type": "module"`, sin el que no
   carga, y `"lint": "oxlint --deny-warnings"`: sin esa opción los avisos no hacen fallar el CI. El
-  script termina en `oxlint`: la tarea de VS Code le añade `--format=unix`.
+  script termina en `oxlint`: la tarea de VS Code le añade `--format=unix`. Reglas mínimas: las de
+  [brain-template](https://github.com/creaskar/brain-template/blob/main/oxlint.config.ts), con su
+  carpeta `lint/` y las dependencias de lint de su `package.json`.
 - **`playwright.config.ts`**, solo si el repo tiene interfaz web: desde `templates/`, con las pruebas
   en `e2e/`. `command` y el puerto, los del repo. `test-results/`, en `.gitignore`.
 - **`LICENSE`**: la de `docs-standard.md`; siempre hay una, propietaria si el código no se
