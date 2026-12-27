@@ -93,8 +93,7 @@ separar, sin colores propios (se ve en tema claro y oscuro) y en inglés.
 - `.github/dependabot.yml` mensual para `github-actions` y el gestor de paquetes del repo,
   cada ecosistema agrupado en un solo PR y con `cooldown` de 7 días; y las alertas de
   Dependabot y sus arreglos de seguridad, activados (`gh api -X PUT
-  repos/<dueño>/<repo>/vulnerability-alerts` y `…/automated-security-fixes`). Modelo: el
-  `dependabot.yml` de Core.
+  repos/<dueño>/<repo>/vulnerability-alerts` y `…/automated-security-fixes`).
 - Ramas: `main` por defecto y el trabajo en la rama que diga el proyecto (su
   cerebro o su `CLAUDE.md`). En un repo de solo `main`, el trabajo y el push van a `main`. Con
   rama `staging`, Claude sube a ella cada 15 a 20 commits y sigue el CI hasta verde, y promueve
