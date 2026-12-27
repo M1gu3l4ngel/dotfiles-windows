@@ -7,11 +7,14 @@
 // what a permission pattern cannot express: a command's options, wherever they sit, and the shells
 // the read rules do not parse (PowerShell, `type`, a copy). It takes from that file the folders the
 // machine denies, so a private folder is named there and never in this public code.
+// It also denies the file edits made through the shell (../tools/shell-edits.mjs): one process for
+// both, since a second one would double what every command of every session waits.
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { runCommandGuard } from "../tools/command-guard.mjs";
+import { findShellEditRule } from "../tools/shell-edits.mjs";
 
 /** Quoted text: a commit message or a search pattern that names a rule does not run it. */
 const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
@@ -494,4 +497,4 @@ export function findMachineRule(command, settingsPath = path.join(homedir(), ".c
 	return findFloorRule(command, listDeniedFolders(settings));
 }
 
-await runCommandGuard(import.meta.url, findMachineRule);
+await runCommandGuard(import.meta.url, (command) => findMachineRule(command) ?? findShellEditRule(command));

@@ -55,13 +55,12 @@ brain.
 
 ### Hooks
 
-- **`block-shell-edits.mjs`** and **`floor-guard.mjs`** (before a command): the
-  [command guards](#command-guards).
-- **`follow-ci.mjs`** (after a tool, and before a turn ends): a push is finished only when its CI is
+- **`floor-guard.mjs`** (before a command): the [command guard](#command-guard).
+- **`follow-ci.mjs`** (after a git command, and before a turn ends): a push is finished only when its CI is
   green. The turn cannot end while the run of a pushed branch is queued, running or red. A later green
   run on the same branch settles a red one. A push that only sends tags or deletes branches, or a
   commit with no run after two minutes, is not followed.
-- **`reply-in-spanish.mjs`** (same moments): warns Claude when what it last wrote is in English, and
+- **`reply-in-spanish.mjs`** (after any tool, and before a turn ends): warns Claude when what it last wrote is in English, and
   blocks a turn that ends in English. It ignores code, paths and identifiers.
 - **`session-sync.mjs`** (when a session starts): brings the repo and the company brain next to it
   (`../brain`) to their remote's commit, and reports in red the commits due to be pushed and each
@@ -71,17 +70,20 @@ brain.
 
 Claude Code runs every hook through its link, so `linked-hooks.test.mjs` runs each one that way.
 
-### Command guards
+**Each hook costs a process.** With many sessions open, starting them is most of what they cost, so
+the template starts each one directly, with `args`, not through a shell
+([exec form](https://code.claude.com/docs/en/hooks)), and one process does all that is checked before a
+command.
 
-Two hooks read each command of Bash, PowerShell and the app's terminal before it runs:
+### Command guard
 
-- **`block-shell-edits.mjs`** enforces editing with Edit or Write: it denies `sed -i`, redirections,
-  heredocs into an interpreter and the like. Temporary files pass.
-- **`floor-guard.mjs`** is the floor of the whole machine. It knows no project: each repo adds its own
-  policy in its `.claude/`, and the most restrictive hook wins.
+`floor-guard.mjs` reads each command of Bash, PowerShell and the app's terminal before it runs. It
+knows no project: each repo adds its own policy in its `.claude/`, and the most restrictive hook wins.
 
-What the floor denies:
+What it denies:
 
+- Editing a file through the shell: `sed -i`, redirections, heredocs into an interpreter and the like.
+  Files are changed with Edit or Write. Temporary files pass.
 - A forced push, `git reset --hard`, deleting a drive or the home folder, and formatting a disk.
 - Reading, copying, moving, packing or sending a secret: a key, a token file, a real `.env` or an
   editor's copy of one. It follows a list piped to a reader, a loop, a `cd` into the folder and code
@@ -98,18 +100,19 @@ What passes: `cp .env.example .env`, loading a `.env` to run something (`source 
 from pieces. Only an isolated shell closes those, and Claude Code's sandbox does not run on native
 Windows.
 
-**When one fails.** A guard never asks, so no agent waits for the user: when it cannot read its input
-or the settings, or does not finish in 8 s, it denies and says how to go on. One that does not start,
-crashes or passes its 10 s timeout stops the call, by the template's `"onFailure": "block"` (Claude
-Code 2.1.295 or later).
+**When it fails.** The guard never asks, so no agent waits for the user: when it cannot read its input
+or the settings, or does not finish in 8 s, it denies and says how to go on. If it does not start,
+crashes or passes its 10 s timeout, the call stops, by the template's `"onFailure": "block"` (Claude
+Code 2.1.295 or later). It has no `if` filter, which Claude Code applies as best it can: a guard with
+one could miss a command.
 
 **To find a wrong denial.** Each denial or failure is one JSON line in `~/.claude/guard-log.jsonl`:
 `at`, `session`, `dir`, `hook`, `kind` (`denied` or `failed`) and the `rule` or the kind of `error`. It
 never holds the command, which may carry a secret. Past 512 KB it moves to `guard-log.1.jsonl`. A guard
 that does not start, or that Claude Code stops, logs nothing.
 
-**To undo a change to one.** Run `git revert <commit>` in this repo: the hooks are links, so it takes
-effect at once.
+**To undo a change to it.** Run `git revert <commit>` in this repo: the hooks are links, so it takes
+effect at once. If the commit also changed the template, run `.\install.ps1` after it.
 
 ### Shared tools
 
@@ -121,8 +124,8 @@ effect at once.
 - **`install-settings.mjs`** merges the template into `~/.claude/settings.json`
   ([settings](#settings)). `--check` only reports, and `--uninstall` only takes out what the removed
   links served.
-- **`command-guard.mjs`** and **`guard-log.mjs`** are what the two command guards share: the answer,
-  the deadline and the log.
+- **`command-guard.mjs`**, **`shell-edits.mjs`** and **`guard-log.mjs`** are parts of the command
+  guard: its answer and deadline, the rules about editing through the shell, and the log.
 
 ### Line budget
 
@@ -172,18 +175,18 @@ the status line, `skillOverrides` and preferences such as `theme`. `~/.claude/se
 with it, never linked:
 
 - **A machine without one** gets it from the template, with `REPLACE_WITH_HOME` replaced by the real
-  home (`C:/Users/<user>` or `/home/<user>`). The hook paths are quoted, so a home with spaces works.
-- **A machine that has one** only gets the hooks and `deny`/`ask` rules it lacks, with a dated
-  `.pre-dotfiles.bak` first. A template hook already there takes the template's `onFailure`, and its
-  group the template's matcher when every hook in it is the template's.
+  home (`C:/Users/<user>` or `/home/<user>`), also one with spaces.
+- **A machine that has one** gets the `deny`/`ask` rules it lacks and the template's hooks as the
+  template registers them, with a dated `.pre-dotfiles.bak` first. A change to one of those hooks is
+  made in the template; a hook of your own stays as it is.
 - **What is taken out**: a hook of `~/.claude` whose file is gone, because it would fail on every call,
   and the secret rules the template replaced. Everything else stays as it was.
 - **`disableBypassPermissionsMode`** is always set to `"disable"`: it turns off `bypassPermissions`, the
   mode that skips the permission checks
   ([settings](https://code.claude.com/docs/en/settings-reference#permissions-disablebypasspermissionsmode)).
   Auto mode is another one and stays on.
-- **To undo the failure mode**, take `"onFailure": "block"` out of the two guards in
-  `~/.claude/settings.json` and in the template, or the next install puts it back.
+- **To undo the failure mode**, take `"onFailure": "block"` out of the guard in the template and run the
+  installer.
 
 ### Secret rules
 

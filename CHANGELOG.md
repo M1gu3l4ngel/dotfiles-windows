@@ -14,6 +14,10 @@ Notable changes to the project. The format follows
 ### Changed
 
 - `repo-conventions` asks every repo with JavaScript or TypeScript to lint with Oxlint.
+- The Claude Code hooks start fewer processes: each one runs without a shell, `floor-guard.mjs` also
+  denies editing files through the shell in the place of `block-shell-edits.mjs`, and `follow-ci.mjs`
+  runs only after a git command. `install-settings.mjs` registers the template's hooks as the
+  template does, also where a machine changed them.
 
 ### Fixed
 

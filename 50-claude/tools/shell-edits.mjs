@@ -1,16 +1,13 @@
-#!/usr/bin/env node
-// Global PreToolUse hook for Bash and PowerShell: blocks file edits made through the shell.
+// Finds the file edits made through the shell, for hooks/floor-guard.mjs to deny.
 //
 // ~/.claude/CLAUDE.md asks for Edit or Write. As an instruction it can be overridden mid-session
-// (a plugin or auto mode may suggest sed), so this hook enforces the clear cases: in-place
+// (a plugin or auto mode may suggest sed), so the hook enforces the clear cases: in-place
 // editors, redirections to a file, heredocs into an interpreter, writing cmdlets and inline code
 // that writes.
 //
 // Output sent to a temp folder (logs, scratchpad, the work folder's scratch, /tmp) or /dev/null passes:
 // the rule protects working files, not a command's output. Running a script already written with
 // Write (`node scratchpad/sweep.mjs`) passes too. Runs the same on Windows and Linux.
-
-import { runCommandGuard } from "../tools/command-guard.mjs";
 
 const TEMP_TARGET =
 	/^(\/dev\/null|\$null|nul)$|\$\{?(env:)?(TEMP|TMP|TMPDIR)\b|(^|[\\/])(tmp|temp)[\\/]|scratchpad|[\\/]dev[\\/]scratch[\\/]/i;
@@ -54,7 +51,7 @@ function psWriteTargetIsTemp(command) {
  * @param {string} command
  * @returns {{ name: string, detail: string } | null}
  */
-export function findViolation(command) {
+function findShellEdit(command) {
 	const masked = unquoted(command);
 	if (IN_PLACE.test(masked)) return { name: "in-place-edit", detail: "in-place edit (sed -i, perl -i, awk -i inplace)" };
 	if (HEREDOC_INTERPRETER.test(masked)) return { name: "heredoc-code", detail: "heredoc into an interpreter" };
@@ -71,14 +68,19 @@ export function findViolation(command) {
 	return null;
 }
 
-await runCommandGuard(import.meta.url, (command) => {
-	const violation = findViolation(command);
+/**
+ * The rule a command breaks when it edits a file through the shell, or null.
+ * @param {string} command
+ * @returns {import("./command-guard.mjs").BrokenRule | null}
+ */
+export function findShellEditRule(command) {
+	const edit = findShellEdit(command);
 	return (
-		violation && {
-			name: violation.name,
+		edit && {
+			name: edit.name,
 			reason:
-				`${violation.detail}. Files are changed with Edit or Write (see ~/.claude/CLAUDE.md). If the output ` +
+				`${edit.detail}. Files are changed with Edit or Write (see ~/.claude/CLAUDE.md). If the output ` +
 				"is a log, write it to the scratchpad, the work folder's scratch or $TEMP.",
 		}
 	);
-});
+}

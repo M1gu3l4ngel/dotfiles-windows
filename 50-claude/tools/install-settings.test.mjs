@@ -9,14 +9,14 @@ import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
-	addMissingHooks,
 	addMissingPermissions,
 	applyAttribution,
 	applyBypassLock,
+	fillTemplate,
 	installSettings,
 	removeDeadHooks,
 	removeReplacedRules,
-	syncGuardHooks,
+	syncHooks,
 	uninstallSettings,
 } from "./install-settings.mjs";
 
@@ -54,11 +54,12 @@ test("hooks are added by event and file, into the group with the same matcher", 
 	const settings = {
 		hooks: { PreToolUse: [{ matcher: "Bash|PowerShell", hooks: [{ command: "node mine.mjs" }] }] },
 	};
-	const added = addMissingHooks(settings, template);
+	const filled = JSON.parse(fillTemplate(JSON.stringify(template), "/home/x y"));
+	const added = syncHooks(settings, filled);
 	assert.deepEqual(added, ["PreToolUse: a.mjs", "Stop: b.mjs"]);
 	assert.equal(settings.hooks.PreToolUse.length, 1);
 	assert.equal(settings.hooks.PreToolUse[0].hooks.length, 2);
-	assert.deepEqual(addMissingHooks(settings, template), []);
+	assert.deepEqual(syncHooks(settings, filled), []);
 });
 
 /** A home folder, with a space and a dot in its name, that holds only `hooks/own.mjs`. */
@@ -70,6 +71,14 @@ function createHome() {
 	const hook = (file) => ({ command: `node "${home.replaceAll("\\", "/")}/.claude/${file}"` });
 	return { home, hook };
 }
+
+test("a hook started without a shell is removed too when its file is gone", () => {
+	const { home } = createHome();
+	const direct = (/** @type {string} */ file) => ({ command: "node", args: [path.join(home, ".claude", "hooks", file)] });
+	const settings = { hooks: { Stop: [{ hooks: [direct("gone.mjs"), direct("own.mjs")] }] } };
+	assert.deepEqual(removeDeadHooks(settings, {}, home), ["Stop: gone.mjs"]);
+	assert.deepEqual(settings.hooks.Stop, [{ hooks: [direct("own.mjs")] }]);
+});
 
 test("a hook whose file is gone is removed, with the group it leaves empty, and any other stays", () => {
 	const { home, hook } = createHome();
@@ -121,50 +130,41 @@ test("the template registers no hook file the layer does not ship", () => {
 	for (const file of files) assert.ok(existsSync(path.join(layerDir, file)), file);
 });
 
-test("a registered guard takes the template's onFailure, and its group the matcher unless it holds hooks of its own", () => {
-	const guardTemplate = {
+test("a registered hook takes the template's form, and the machine's own hooks stay in their group", () => {
+	const guard = { command: "node", args: ["C:/h/.claude/hooks/a.mjs"], onFailure: "block" };
+	const filtered = ["Bash(git *)", "PowerShell(git *)"].map((filter) => ({ if: filter, command: "node", args: ["C:/h/.claude/hooks/b.mjs"] }));
+	const shipped = {
 		hooks: {
-			PreToolUse: [
-				{
-					matcher: "Bash|PowerShell|mcp__terminal__run_in_terminal",
-					hooks: [
-						{ command: 'node "/h/.claude/hooks/a.mjs"', onFailure: "block" },
-						{ command: 'node "/h/.claude/hooks/c.mjs"', onFailure: "block" },
-					],
-				},
-			],
+			PreToolUse: [{ matcher: "Bash|PowerShell|Terminal", hooks: [guard] }],
+			PostToolUse: [{ matcher: "Bash|PowerShell", hooks: filtered }],
 		},
 	};
+	const mine = [{ command: "node C:/h/.claude/hooks/mine.mjs" }, { command: "node D:/repo/.claude/hooks/a.mjs" }, { command: "echo hi" }];
 	const settings = {
 		hooks: {
-			PreToolUse: [
-				{
-					matcher: "Bash|PowerShell",
-					hooks: [{ command: 'node "/h/.claude/hooks/a.mjs"' }, { command: 'node "/h/.claude/hooks/c.mjs"' }],
-				},
-			],
+			PreToolUse: [{ matcher: "Bash", hooks: [{ command: "node C:/h/.claude/hooks/a.mjs" }, ...mine] }],
+			PostToolUse: [{ matcher: "Bash|PowerShell", hooks: [{ command: 'node "C:\\h\\.claude\\hooks\\b.mjs"' }] }],
 		},
 	};
-	assert.deepEqual(syncGuardHooks(settings, guardTemplate), [
-		"PreToolUse: a.mjs onFailure block",
-		"PreToolUse: matcher Bash|PowerShell|mcp__terminal__run_in_terminal",
-		"PreToolUse: c.mjs onFailure block",
-	]);
-	assert.equal(settings.hooks.PreToolUse[0].matcher, "Bash|PowerShell|mcp__terminal__run_in_terminal");
-	assert.deepEqual(syncGuardHooks(settings, guardTemplate), []);
+	assert.deepEqual(syncHooks(settings, shipped), ["PreToolUse: a.mjs", "PostToolUse: b.mjs"]);
+	assert.deepEqual(settings.hooks, {
+		PreToolUse: [
+			{ matcher: "Bash", hooks: mine },
+			{ matcher: "Bash|PowerShell|Terminal", hooks: [guard] },
+		],
+		PostToolUse: [{ matcher: "Bash|PowerShell", hooks: filtered }],
+	});
+	assert.deepEqual(syncHooks(settings, shipped), []);
+});
 
-	const mixed = {
-		hooks: {
-			PreToolUse: [
-				{
-					matcher: "Bash",
-					hooks: [{ command: 'node "/h/.claude/hooks/a.mjs"' }, { command: 'node "/h/.claude/hooks/mine.mjs"' }],
-				},
-			],
-		},
-	};
-	assert.deepEqual(syncGuardHooks(mixed, guardTemplate), ["PreToolUse: a.mjs onFailure block"]);
-	assert.equal(mixed.hooks.PreToolUse[0].matcher, "Bash");
+test("the template starts every hook without a shell", () => {
+	const shipped = JSON.parse(readFileSync(new URL("../settings.template.json", import.meta.url), "utf8"));
+	const hooks = Object.values(shipped.hooks).flatMap((groups) => groups.flatMap((/** @type {any} */ group) => group.hooks));
+	assert.ok(hooks.length > 0);
+	for (const hook of hooks) {
+		assert.equal(hook.command, "node");
+		assert.equal(hook.args.length, 1);
+	}
 });
 
 test("missing rules are added after the machine's own", () => {

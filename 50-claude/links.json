@@ -4,11 +4,6 @@
     { "source": "CLAUDE.md", "target": "CLAUDE.md", "label": "Claude global CLAUDE.md" },
     { "source": "statusline.mjs", "target": "statusline.mjs", "label": "Claude statusline" },
     {
-      "source": "hooks/block-shell-edits.mjs",
-      "target": "hooks/block-shell-edits.mjs",
-      "label": "Claude hook block-shell-edits"
-    },
-    {
       "source": "hooks/floor-guard.mjs",
       "target": "hooks/floor-guard.mjs",
       "label": "Claude hook floor-guard"

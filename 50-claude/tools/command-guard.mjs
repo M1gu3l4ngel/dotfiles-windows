@@ -1,6 +1,6 @@
 // @ts-check
 // Runs a PreToolUse command guard: reads the hook's input, denies what the guard finds, logs it, and
-// answers in time. Each guard only says which rule a command breaks.
+// answers in time. The guard (hooks/floor-guard.mjs) only says which rule a command breaks.
 //
 // A guard never asks, since an agent that asks waits for the user: what cannot be read, or takes too
 // long, is denied, and the reason says how to go on.

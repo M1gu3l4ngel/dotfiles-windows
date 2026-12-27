@@ -1,6 +1,6 @@
-// Tests for how the two command guards fail: the template makes a broken guard stop
-// the call, and a guard that only runs slow denies it before its timeout and says to repeat it. None
-// asks: an agent that asks waits for the user.
+// Tests for how the command guard fails: the template makes a broken guard stop the call, and one
+// that only runs slow denies it before its timeout and says to repeat it. It never asks: an agent
+// that asks waits for the user.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -8,15 +8,12 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const GUARDS = ["block-shell-edits.mjs", "floor-guard.mjs"];
-
 /**
- * Runs a guard with its stdin left open, as a hook whose input never arrives, and returns what it
+ * Runs the guard with its stdin left open, as a hook whose input never arrives, and returns what it
  * printed and how long it took.
- * @param {string} name
  */
-function runStalledGuard(name) {
-	const file = fileURLToPath(new URL(name, import.meta.url));
+function runStalledGuard() {
+	const file = fileURLToPath(new URL("./floor-guard.mjs", import.meta.url));
 	const started = Date.now();
 	const child = spawn(process.execPath, [file], {
 		// A home that does not exist, so the guard does not write to the real log.
@@ -30,36 +27,31 @@ function runStalledGuard(name) {
 	});
 }
 
-for (const name of GUARDS) {
-	test(`${name} never asks`, () => {
-		const source = readFileSync(fileURLToPath(new URL(name, import.meta.url)), "utf8");
-		assert.doesNotMatch(source, /["']ask["']/);
-	});
-
-	test(`${name} denies and says how to go on when it does not finish in time`, async () => {
-		const { code, stdout, ms } = /** @type {{ code: number, stdout: string, ms: number }} */ (
-			await runStalledGuard(name)
-		);
-		assert.equal(code, 0);
-		const answer = JSON.parse(stdout).hookSpecificOutput;
-		assert.equal(answer.permissionDecision, "deny");
-		assert.match(answer.permissionDecisionReason, /repeat the command/);
-		assert.ok(ms < 5000, `took ${ms} ms`);
-	});
-}
-
-test("the template makes both guards stop the call when they fail, and see the app's terminal", () => {
-	const template = JSON.parse(
-		readFileSync(fileURLToPath(new URL("../settings.template.json", import.meta.url)), "utf8"),
-	);
-	const group = template.hooks.PreToolUse.find((/** @type {any} */ g) =>
-		g.hooks.some((/** @type {any} */ h) => h.command.includes("floor-guard.mjs")),
-	);
-	assert.deepEqual(group.matcher.split("|").sort(), ["Bash", "PowerShell", "mcp__terminal__run_in_terminal"]);
-	for (const name of GUARDS) {
-		const hook = group.hooks.find((/** @type {any} */ h) => h.command.includes(name));
-		assert.equal(hook.onFailure, "block", name);
-		// The guard's own deadline (8 s) must end before Claude Code's timeout stops it.
-		assert.ok(hook.timeout * 1000 > 8000, name);
+test("the guard never asks", () => {
+	for (const file of ["./floor-guard.mjs", "../tools/command-guard.mjs"]) {
+		assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), /["']ask["']/, file);
 	}
+});
+
+test("the guard denies and says how to go on when it does not finish in time", async () => {
+	const { code, stdout, ms } = /** @type {{ code: number, stdout: string, ms: number }} */ (await runStalledGuard());
+	assert.equal(code, 0);
+	const answer = JSON.parse(stdout).hookSpecificOutput;
+	assert.equal(answer.permissionDecision, "deny");
+	assert.match(answer.permissionDecisionReason, /repeat the command/);
+	assert.ok(ms < 5000, `took ${ms} ms`);
+});
+
+test("the template makes the guard stop the call when it fails, and see the app's terminal", () => {
+	const template = JSON.parse(readFileSync(new URL("../settings.template.json", import.meta.url), "utf8"));
+	assert.equal(template.hooks.PreToolUse.length, 1);
+	const [{ matcher, hooks }] = template.hooks.PreToolUse;
+	assert.deepEqual(matcher.split("|").sort(), ["Bash", "PowerShell", "mcp__terminal__run_in_terminal"]);
+	assert.equal(hooks.length, 1);
+	assert.match(hooks[0].args[0], /\/floor-guard\.mjs$/);
+	assert.equal(hooks[0].onFailure, "block");
+	// Claude Code's documentation calls `if` best-effort: a guard with one could miss a command.
+	assert.equal(hooks[0].if, undefined);
+	// The guard's own deadline (8 s) must end before Claude Code's timeout stops it.
+	assert.ok(hooks[0].timeout * 1000 > 8000);
 });

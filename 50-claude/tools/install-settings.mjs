@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 // @ts-check
-// Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: the hooks
-// and deny/ask rules it lacks, the guard hooks' onFailure and matcher, the template's
-// attribution and its lock on the mode that skips permissions. It also takes out the hooks of
-// ~/.claude whose file is gone, such as one this layer stopped shipping, and the secret rules the
-// template replaced.
+// Creates or completes ~/.claude/settings.json from 50-claude/settings.template.json: its hooks,
+// the deny/ask rules the file lacks, its attribution and its lock on the mode that skips
+// permissions. It also takes out the hooks of ~/.claude whose file is gone, such as one this layer
+// stopped shipping, and the secret rules the template replaced.
 //
 // Claude Code only runs a hook registered in that file, and it is local (it holds the user's home
 // and whatever Claude Code writes on each machine), so it is merged, never linked. One script for
@@ -19,7 +18,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeF
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 
 const HOME_PLACEHOLDER = "REPLACE_WITH_HOME";
 const BACKUP_SUFFIX = ".pre-dotfiles.bak";
@@ -36,15 +35,24 @@ export function fillTemplate(templateText, home) {
 }
 
 /**
- * The file under `<home>/.claude/` a command runs, when it no longer exists; null for any other
- * command, whatever it runs.
+ * What a hook or status line runs, as one text with forward slashes: the file is in `args` when
+ * Claude Code starts it directly, and in `command` when it goes through a shell.
+ * @param {any} entry
+ */
+function getHookText(entry) {
+	return [entry?.command ?? "", ...(entry?.args ?? [])].join(" ").replaceAll("\\", "/");
+}
+
+/**
+ * The file under `<home>/.claude/` a hook or status line runs, when it no longer exists; null for
+ * any other, whatever it runs.
  *
- * @param {unknown} command
+ * @param {any} entry
  * @param {string} home
  * @returns {string | null}
  */
-function findGoneFile(command, home) {
-	const text = String(command).replaceAll("\\", "/");
+function findGoneFile(entry, home) {
+	const text = getHookText(entry);
 	const base = `${home.replaceAll("\\", "/")}/.claude/`;
 	const start = text.indexOf(base);
 	if (start === -1) return null;
@@ -71,7 +79,7 @@ export function removeDeadHooks(settings, template, home) {
 		for (const group of groups) {
 			const hooks = group.hooks ?? [];
 			const live = hooks.filter((/** @type {any} */ hook) => {
-				const file = findGoneFile(hook.command, home);
+				const file = findGoneFile(hook, home);
 				if (!file || shipped.includes(file)) return true;
 				removed.push(`${event}: ${path.posix.basename(file)}`);
 				return false;
@@ -85,77 +93,47 @@ export function removeDeadHooks(settings, template, home) {
 }
 
 /**
- * Adds to `settings` the template hooks it does not register, compared by event and file
- * ("Stop: x.mjs"): a hook registered for one event can be missing from another the template added
- * later. It goes into the group with the same matcher, or a new one. Returns what it added.
- *
- * @param {any} settings Changed in place.
- * @param {any} template
- * @returns {string[]}
+ * The file of `~/.claude/hooks` a hook runs, with its folder, or undefined.
+ * @param {any} hook
  */
-export function addMissingHooks(settings, template) {
-	const added = [];
-	settings.hooks ??= {};
-	for (const [event, groups] of Object.entries(template.hooks ?? {})) {
-		settings.hooks[event] ??= [];
-		for (const group of groups) {
-			for (const hook of group.hooks ?? []) {
-				const file = /hooks\/([\w-]+\.mjs)/.exec(String(hook.command))?.[1];
-				if (!file) continue;
-				const registered = settings.hooks[event].some((/** @type {any} */ g) =>
-					(g.hooks ?? []).some((/** @type {any} */ h) => String(h.command).includes(file)),
-				);
-				if (registered) continue;
-				const target = settings.hooks[event].find((/** @type {any} */ g) => g.matcher === group.matcher);
-				if (target) target.hooks = [...(target.hooks ?? []), hook];
-				else {
-					settings.hooks[event].push(
-						group.matcher === undefined ? { hooks: [hook] } : { matcher: group.matcher, hooks: [hook] },
-					);
-				}
-				added.push(`${event}: ${file}`);
-			}
-		}
-	}
-	return added;
+function findHookFile(hook) {
+	return /(?:[a-z]:)?\/[^"']*?\/\.claude\/hooks\/[\w-]+\.mjs/i.exec(getHookText(hook))?.[0];
 }
 
 /**
- * Gives each template hook the machine already registers the template's `onFailure`, and its group
- * the template's matcher when every hook in that group is one of the template group's. Unlike
- * `addMissingHooks`, it overwrites: these say when a guard stops a call and which tools it sees,
- * and a machine that kept the old values would let a broken guard or the app's terminal through.
- * A group with hooks of its own keeps its matcher. Returns what it set.
+ * Registers the template's hooks as the template does: how each one starts, its matcher, its filter
+ * and what happens when it fails. It overwrites, since a machine that kept an old value would let a
+ * broken guard or the app's terminal through. A hook of the machine's own stays in its group.
+ * Returns the events and files it changed.
  *
  * @param {any} settings Changed in place.
  * @param {any} template
  * @returns {string[]}
  */
-export function syncGuardHooks(settings, template) {
+export function syncHooks(settings, template) {
 	const changed = [];
-	/** @param {any} hook */
-	const toFile = (hook) => /hooks\/([\w-]+\.mjs)/.exec(String(hook.command))?.[1];
+	settings.hooks ??= {};
 	for (const [event, groups] of Object.entries(template.hooks ?? {})) {
-		for (const group of groups) {
-			const files = new Set((group.hooks ?? []).map(toFile).filter(Boolean));
-			for (const hook of group.hooks ?? []) {
-				const file = toFile(hook);
-				if (!file || hook.onFailure === undefined) continue;
-				for (const g of settings.hooks?.[event] ?? []) {
-					const own = (g.hooks ?? []).find((/** @type {any} */ h) => toFile(h) === file);
-					if (!own) continue;
-					if (own.onFailure !== hook.onFailure) {
-						own.onFailure = hook.onFailure;
-						changed.push(`${event}: ${file} onFailure ${hook.onFailure}`);
-					}
-					if (group.matcher === undefined || g.matcher === group.matcher) continue;
-					const onlyTemplate = (g.hooks ?? []).every((/** @type {any} */ h) => files.has(toFile(h)));
-					if (onlyTemplate) {
-						changed.push(`${event}: matcher ${group.matcher}`);
-						g.matcher = group.matcher;
-					}
-				}
+		for (const file of new Set(groups.flatMap((/** @type {any} */ group) => group.hooks.map(findHookFile)))) {
+			if (!file) continue;
+			const isFile = (/** @type {any} */ hook) => findHookFile(hook) === file;
+			/** @param {any[]} from */
+			const list = (from) =>
+				from.flatMap((group) => (group.hooks ?? []).filter(isFile).map((/** @type {any} */ hook) => ({ matcher: group.matcher, hook })));
+			const current = settings.hooks[event] ?? [];
+			const wanted = list(groups);
+			if (isDeepStrictEqual(list(current), wanted)) continue;
+
+			const kept = current
+				.map((/** @type {any} */ group) => ({ ...group, hooks: (group.hooks ?? []).filter((/** @type {any} */ hook) => !isFile(hook)) }))
+				.filter((/** @type {any} */ group) => group.hooks.length > 0);
+			for (const { matcher, hook } of wanted) {
+				const target = kept.find((/** @type {any} */ group) => group.matcher === matcher);
+				if (target) target.hooks.push(hook);
+				else kept.push(matcher === undefined ? { hooks: [hook] } : { matcher, hooks: [hook] });
 			}
+			settings.hooks[event] = kept;
+			changed.push(`${event}: ${path.posix.basename(file)}`);
 		}
 	}
 	return changed;
@@ -290,7 +268,7 @@ export function uninstallSettings({ settingsPath, home }) {
 	if (!existsSync(settingsPath)) return { ok: true, lines: ["No settings.json - skip"] };
 	const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
 	const removed = removeDeadHooks(settings, {}, home);
-	if (findGoneFile(settings.statusLine?.command, home)) {
+	if (findGoneFile(settings.statusLine, home)) {
 		delete settings.statusLine;
 		removed.push("statusLine");
 	}
@@ -320,27 +298,23 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 	const settings = JSON.parse(readFileSync(settingsPath, "utf8"));
 	const template = JSON.parse(templateText);
 	const dead = removeDeadHooks(settings, template, home);
-	const hooks = addMissingHooks(settings, template);
-	const guards = syncGuardHooks(settings, template);
+	const hooks = syncHooks(settings, template);
 	const replaced = removeReplacedRules(settings);
 	const rules = addMissingPermissions(settings, template);
 	const attribution = applyAttribution(settings, template);
 	const lock = applyBypassLock(settings, template);
-	const changes = [dead, hooks, guards, replaced, rules, attribution, lock].flat().length;
+	const changes = [dead, hooks, replaced, rules, attribution, lock].flat().length;
 
 	if (check) {
 		return {
 			ok: changes === 0,
 			lines: [
 				hooks.length === 0
-					? "ok          Claude Code hooks registered"
-					: `MISSING     unregistered hooks: ${hooks.join(", ")}`,
+					? "ok          Claude Code hooks registered as in the template"
+					: `MISSING     hooks not registered as in the template: ${hooks.join(", ")}`,
 				dead.length === 0
 					? "ok          every hook has its file"
 					: `DEAD        hooks whose file is gone: ${dead.join(", ")}`,
-				guards.length === 0
-					? "ok          guard hooks stop on failure and see the template's tools"
-					: `MISSING     guard hook settings: ${guards.join(", ")}`,
 				rules.length === 0
 					? "ok          template deny/ask rules"
 					: `MISSING     template rules: ${rules.join(", ")}`,
@@ -359,7 +333,7 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 	if (changes === 0) {
 		return {
 			ok: true,
-			lines: ["Already has the template's hooks, guard settings, rules, attribution and bypass lock - skip"],
+			lines: ["Already has the template's hooks, rules, attribution and bypass lock - skip"],
 		};
 	}
 
@@ -369,7 +343,6 @@ export function installSettings({ settingsPath, templatePath, home, check = fals
 		lines: [
 			...(dead.length > 0 ? [`Hooks without their file removed: ${dead.join(", ")}`] : []),
 			...(hooks.length > 0 ? [`Hooks registered: ${hooks.join(", ")}`] : []),
-			...(guards.length > 0 ? [`Guard hooks set: ${guards.join(", ")}`] : []),
 			...(replaced.length > 0 ? [`Old rules removed: ${replaced.join(", ")}`] : []),
 			...(rules.length > 0 ? [`Rules added: ${rules.join(", ")}`] : []),
 			...(attribution.length > 0 ? ["Attribution set: no lines in commits and PRs"] : []),

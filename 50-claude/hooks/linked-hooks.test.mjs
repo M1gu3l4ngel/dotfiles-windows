@@ -29,7 +29,6 @@ const ENGLISH = "This is the end of the turn and it is in English, so it should 
 
 /** An input each hook must answer. No PATH: git and gh are not found, so no test uses the network. */
 const INPUTS = {
-	"block-shell-edits.mjs": { tool_input: { command: "sed -i s/a/b/ file.txt" } },
 	"floor-guard.mjs": { tool_input: { command: "git push --force" } },
 	"follow-ci.mjs": { hook_event_name: "Stop", session_id: "linked" },
 	"reply-in-spanish.mjs": { hook_event_name: "Stop", transcript_path: transcript, last_assistant_message: ENGLISH },

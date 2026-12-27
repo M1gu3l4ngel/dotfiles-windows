@@ -1,9 +1,9 @@
-// Tests for the shell edit guard: what counts as editing a file through the shell, and what is only
+// Tests for the shell edit rules: what counts as editing a file through the shell, and what is only
 // a command's output or quoted text.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findViolation } from "./block-shell-edits.mjs";
+import { findShellEditRule } from "./shell-edits.mjs";
 
 for (const command of [
 	"sed -i s/a/b/ file.txt",
@@ -19,7 +19,7 @@ for (const command of [
 	"echo x | tee README.md",
 	'echo x | tee -a "docs/my file.md"',
 ]) {
-	test(`blocks: ${command.split("\n")[0]}`, () => assert.notEqual(findViolation(command), null));
+	test(`blocks: ${command.split("\n")[0]}`, () => assert.notEqual(findShellEditRule(command), null));
 }
 
 for (const command of [
@@ -35,5 +35,5 @@ for (const command of [
 	`node -e 'console.log(1)'`,
 	"node scratchpad/sweep.mjs",
 ]) {
-	test(`lets through: ${command}`, () => assert.equal(findViolation(command), null));
+	test(`lets through: ${command}`, () => assert.equal(findShellEditRule(command), null));
 }

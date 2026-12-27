@@ -1,6 +1,6 @@
 // @ts-check
-// The log of the two command guards: one JSON line in ~/.claude/guard-log.jsonl for each command
-// they deny and each time they fail, so whoever maintains them learns of it and can repair it.
+// The log of the command guard: one JSON line in ~/.claude/guard-log.jsonl for each command it
+// denies and each time it fails, so whoever maintains it learns of it and can repair it.
 //
 // It never holds the command, which may carry a secret, nor an error's message, which may quote it:
 // the session and the time are enough to find it in that session's own log. Writing it never stops
