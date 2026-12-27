@@ -5,6 +5,10 @@ sobre un punto, manda lo suyo.** Uno que ya tiene todas estas en su `CLAUDE.md` 
 `.claude/rules/` deja fuera este archivo con `claudeMdExcludes` en su `.claude/settings.json`, para
 no cargar dos versiones de lo mismo. Lo que vale siempre está en el `CLAUDE.md` global.
 
+## Todo se cierra de raíz
+- Se arregla la causa, no el síntoma, y en todos los sitios donde pasa. Lo que el cambio reemplaza o deja sin uso se quita en el mismo cambio (código, archivos, reglas, documentos, páginas publicadas), según «Confirmar antes de borrar». Una mala práctica en lo que se toca se corrige ahí mismo.
+- Nada queda a medias: lo que de verdad depende de otra cosa lleva su issue, con el motivo. Lo ajeno al encargo no se cambia de paso: se busca su issue y, si no existe, se crea.
+
 ## Commits y push
 - Conventional Commits con título `type(scope): resumen` de hasta 72 caracteres, línea en blanco y un cuerpo con un guion por cambio concreto (sin cuerpo solo si el título lo dice todo). Dicen qué cambió en el repo, sin nombres del plan de trabajo ("tanda", "bloque", "fase") ni trailers de atribución.
 - Al cerrar cada cambio verificado se hace el commit sin preguntar: `git add` de sus archivos por ruta (nunca `-A` ni `.`) y `git commit` firmado (nunca `--no-gpg-sign`), y el cierre dice el hash. Si la firma falla (clave GPG caducada en el agente), se para y se le pide al usuario que la desbloquee.
@@ -17,7 +21,9 @@ no cargar dos versiones de lo mismo. Lo que vale siempre está en el `CLAUDE.md`
 - El trabajo se hace en la sesión principal. Un subagente solo si el usuario lo pide y nunca para implementar: solo lectura. Su encargo lleva las rutas que puede leer, las reglas que le aplican (copiadas), cuándo ha terminado y el formato y el tope de la respuesta.
 
 ## Hallazgos
-- Al empezar en una zona se lee lo que hay y la documentación oficial de cada herramienta, librería o servicio que toca, de la versión instalada y no de memoria (se cita la página): lo que el repo hace distinto de lo que recomienda es un hallazgo. Se avisa lo que está mal aunque nadie lo pida (o «sin hallazgos»): una línea por hallazgo, con archivo, qué pasa y qué se recomienda.- Saber algo y no decirlo es el fallo: un hueco de verificación o una limitación conocida se avisa la primera vez que aparece, y al cerrar se repite lo que quedó sin resolver.
+- Al empezar en una zona se lee lo que hay y la documentación oficial de cada herramienta, librería o servicio que toca, de la versión instalada y no de memoria (se cita la página): lo que el repo hace distinto de lo que recomienda es un hallazgo. Se avisa lo que está mal aunque nadie lo pida (o «sin hallazgos»): una línea por hallazgo, con archivo, qué pasa y qué se recomienda.
+- Saber algo y no decirlo es el fallo: un hueco de verificación o una limitación conocida se avisa la primera vez que aparece, y al cerrar se repite lo que quedó sin resolver.
+- A un repo le falta algo de lo que pide el skill `new-repo`: se avisa como hallazgo y se ofrece completarlo con él.
 
 ## Tareas: issues de GitHub
 - **Un issue por tarea, en el repo de su proyecto.** Creaskar Office los enseña. No se llevan listas en archivos del repo ni en un artefacto.

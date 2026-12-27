@@ -1,6 +1,6 @@
 ---
 name: new-repo
-description: Crea un repositorio nuevo bien armado (GitHub con descripción y topics, licencia, README en inglés con diagrama, CHANGELOG, CLAUDE.md, formato, CI y registro en el cerebro de la organización) o completa uno existente al que le faltan piezas. Úsalo al crear un repo (git init, gh repo create) o cuando la regla repo-conventions detecte que falta algo.
+description: Crea un repositorio nuevo bien armado (GitHub con descripción y topics, licencia, README en inglés con diagrama, CHANGELOG, CLAUDE.md, formato, CI y registro en el cerebro de la organización) o completa uno existente al que le faltan piezas. Úsalo al crear un repo (git init, gh repo create) o cuando a un repo le falte alguna de esas piezas.
 ---
 
 # new-repo
@@ -43,9 +43,12 @@ al pie de la letra; si no está claro de quién es el código, se pregunta.
   oscura (una sola desaparece en uno de los temas), sin título `#` que repita el nombre debajo;
   descripción centrada en dos líneas; fila de enlaces a las secciones en su orden; badges de
   tecnologías y licencia, y de CI solo si es público. Cuerpo en el orden de `docs-standard.md`,
-  con la versión de Node en `engines.node` como fuente única (regla `repo-conventions`) y
-  comandos copiables y probados. Si la organización tiene receta propia, manda la suya, y la
+  con comandos copiables y probados. Si la organización tiene receta propia, manda la suya, y la
   cabecera se compara con la de otro de sus repos antes de cerrar.
+- **Versión de Node (o del runtime)**: en un solo sitio, `engines.node` de `package.json`, que leen
+  el CI (`node-version-file: package.json`), el despliegue, pnpm y fnm. Exacta en lo que se
+  despliega; mínimo (`>=24`) en lo que instalan otros, con su CI probando el mínimo y el LTS. Nunca
+  escrita también en el YAML del CI ni en un segundo archivo.
 - **Documentos de comunidad**: los de su tipo en `docs-standard.md`, desde `templates/`.
 - **`.editorconfig`, `.prettierrc.json`, `.prettierignore`**: propios del repo, aunque copien el
   estilo global: con CI no se depende de `~`.
@@ -89,7 +92,8 @@ separar, sin colores propios (se ve en tema claro y oscuro) y en inglés.
   ruta; con él, `check-comments.mjs`.
 - `.github/dependabot.yml` mensual para `github-actions` y el gestor de paquetes del repo,
   cada ecosistema agrupado en un solo PR y con `cooldown` de 7 días; y las alertas de
-  Dependabot activadas (`gh api -X PUT repos/<dueño>/<repo>/vulnerability-alerts`).
+  Dependabot y sus arreglos de seguridad, activados (`gh api -X PUT
+  repos/<dueño>/<repo>/vulnerability-alerts` y `…/automated-security-fixes`).
 - Ramas: `main` por defecto y el trabajo en la rama que diga el proyecto (su
   cerebro o su `CLAUDE.md`). En un repo de solo `main`, el trabajo y el push van a `main`. Con
   rama `staging`, Claude sube a ella cada 15 a 20 commits y sigue el CI hasta verde, y promueve

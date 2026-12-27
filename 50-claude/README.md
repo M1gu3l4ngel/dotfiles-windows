@@ -13,7 +13,7 @@ a new piece reaches both systems with one entry.
 | Path | What it is |
 |---|---|
 | `CLAUDE.md` | The rules that hold in any folder |
-| `rules/` | [Global rules](#global-rules), one file per topic |
+| `rules/` | [Global rules](#global-rules) a repo can leave out |
 | `skills/new-repo/` | [The skill](#the-new-repo-skill) that creates or completes a repo |
 | `hooks/` | [Hooks](#hooks), each with its tests |
 | `statusline.mjs` | The status line: model, context in tokens, folder |
@@ -27,14 +27,14 @@ a new piece reaches both systems with one entry.
 They are in Spanish, like `CLAUDE.md`, which also includes the names the user gives to the agents,
 from the file Creaskar Office keeps in the home folder.
 
-- **`global-close-at-the-root.md`**: fix the cause everywhere it happens, remove what a change leaves
-  unused, and open an issue for what has to wait.
-- **`repo-conventions.md`**: what every repo has; what is missing is reported as a finding.
-- **`repo-defaults.md`**: how work is done in a repo with no rules of its own: commits and pushes,
-  delegation, findings, tasks, formatting, names, pnpm, compaction.
+- **`repo-defaults.md`**: how work is done in a repo with no rules of its own: closing at the root,
+  commits and pushes, delegation, findings, tasks, formatting, names, pnpm, compaction.
 
-A repo with its own version of the first or the last one leaves the file out, so no session loads
-two versions of a rule. It goes in the repo's `.claude/settings.json`
+What every repo has is in [the skill](#the-new-repo-skill), which loads only when a repo is created or
+completed.
+
+A repo that writes all of these itself leaves the file out, so no session loads two versions of a
+rule. It goes in the repo's `.claude/settings.json`
 ([memory](https://code.claude.com/docs/en/memory#exclude-specific-claude-md-files)):
 
 ```json
@@ -42,8 +42,11 @@ two versions of a rule. It goes in the repo's `.claude/settings.json`
 ```
 
 The exclusion works on whole files, which is why these rules are not in `CLAUDE.md`: what protects any
-folder stays there and always loads. The `global-` prefix keeps it from matching a repo's own
-`close-at-the-root.md`.
+folder, such as the security rules and how several agents share one PC, stays there and loads also in a
+repo that leaves these out. A repo could still name `CLAUDE.md` in the same setting, so read the
+`claudeMdExcludes` of a clone you do not know: only a
+[managed `CLAUDE.md`](https://code.claude.com/docs/en/memory#deploy-organization-wide-claude-md) cannot
+be excluded. The hooks and the permissions do not depend on it.
 
 ### The new-repo skill
 
