@@ -6,6 +6,10 @@ Notable changes to the project. The format follows
 
 ## [Unreleased]
 
+**To update:** the pull runs the installer by itself (`githooks/post-merge`). If Claude Code then stops
+every command because it cannot find `block-shell-edits.mjs`, the installer did not run: run
+`.\install.ps1` in the repo folder from a normal PowerShell window, outside Claude Code.
+
 ### Added
 
 - `new-repo` brings a Playwright configuration for the repos with a web interface.
