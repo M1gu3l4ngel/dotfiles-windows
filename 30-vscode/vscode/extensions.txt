@@ -34,6 +34,7 @@ shynet.vscode-taskkill
 simonsiefke.svg-preview
 sonarsource.sonarlint-vscode
 tomoki1207.pdf
+typescriptteam.native-preview
 usernamehw.errorlens
 wix.vscode-import-cost
 xabikos.javascriptsnippets

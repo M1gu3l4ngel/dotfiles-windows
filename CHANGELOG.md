@@ -23,6 +23,7 @@ Notable changes to the project. The format follows
 
 - `follow-ci.mjs` no longer waits for a run after a push that only deletes branches, and follows one
   whose output goes to a command with `-n`, as in `git push origin main | tail -n 1`.
+- `extensions.txt` installs the native TypeScript extension, which the VS Code settings turn on.
 
 ## [2.0.0] - 2026-12-26
 
